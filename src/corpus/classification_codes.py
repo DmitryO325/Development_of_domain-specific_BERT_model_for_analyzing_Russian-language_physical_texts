@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import re
-
 from typing import Any
+
+from .pdf_pacs import pdf_pacs_lines
 
 MARKER_PATTERN = re.compile(
     r"(?<!\w)(?P<marker>УДК|UDC|ГРНТИ|GRNTI|МРНТИ|MRNTI|[PР][AА][CС][SЅ])"
@@ -47,9 +48,10 @@ def _balanced_brackets(value: str) -> bool:
         if character in "([":
             opened_brackets.append(character)
 
-        elif character in closing_brackets:
-            if not opened_brackets or opened_brackets.pop() != closing_brackets[character]:
-                return False
+        elif character in closing_brackets and (
+            not opened_brackets or opened_brackets.pop() != closing_brackets[character]
+        ):
+            return False
 
     return not opened_brackets
 
@@ -115,10 +117,9 @@ def _parse_codes(system: str, raw_value: str) -> tuple[list[str], list[str]]:
 
         flags.add("invalid_code")
 
-        if re.search(r"[А-Яа-яЁё]|[A-Za-z]{3,}", code):
-            flags.add("unexpected_text")
-
-        elif system != "pacs" and re.search(r"[A-Za-z]", code):
+        if re.search(r"[А-Яа-яЁё]|[A-Za-z]{3,}", code) or (
+            system != "pacs" and re.search(r"[A-Za-z]", code)
+        ):
             flags.add("unexpected_text")
 
     return codes, sorted(flags)
@@ -164,7 +165,7 @@ def _following_code_line(
     return "", line_index
 
 
-def extract_classification_codes(text: str) -> list[dict[str, Any]]:
+def extract_classification_codes(text: str, *, pdf_page: bool = False) -> list[dict[str, Any]]:
     """
     Найти группы УДК, PACS, ГРНТИ и МРНТИ без изменения исходного текста.
 
@@ -174,6 +175,7 @@ def extract_classification_codes(text: str) -> list[dict[str, Any]]:
     разделители строк. Список ``codes`` содержит только синтаксически понятные
     значения, а ``flags`` требует проверки сомнительных фрагментов. Результат
     не подтверждает основную рубрику и не назначает метку классификации.
+    Для страницы PDF отдельно учитываются перенесённые строки поля PACS.
     """
 
     if not isinstance(text, str):
@@ -199,6 +201,15 @@ def extract_classification_codes(text: str) -> list[dict[str, Any]]:
             raw_value = line[marker_match.end():segment_end].strip()
             line_end_index = line_index
 
+            tokens: list[str] = []
+
+            if pdf_page and system == "pacs" and len(markers) == 1:
+                tokens, line_end_index = pdf_pacs_lines(lines, line_index)
+
+                if line_end_index > line_index:
+                    excerpt = "".join(lines[line_index:line_end_index + 1])
+                    raw_value = excerpt[marker_match.end():].strip()
+
             if not raw_value and len(markers) == 1:
                 raw_value, line_end_index = _following_code_line(lines, line_index, system)
 
@@ -206,7 +217,9 @@ def extract_classification_codes(text: str) -> list[dict[str, Any]]:
             if raw_value and raw_value[0] not in "0123456789[(+=":
                 break
 
-            codes, flags = _parse_codes(system, raw_value)
+            # В свидетельстве остаются исходные переносы. Для выдачи сигналов
+            # каждый токен PDF проходит ту же строгую проверку, что и в TXT.
+            codes, flags = _parse_codes(system, ", ".join(tokens) if tokens else raw_value)
 
             if confusable_marker:
                 flags.append("marker_confusable")

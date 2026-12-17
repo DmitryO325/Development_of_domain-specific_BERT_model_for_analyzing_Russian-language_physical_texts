@@ -31,11 +31,15 @@ def main(arguments: list[str] | None = None, *, project_root: Path = PROJECT_ROO
         "--output-dir", required=True, type=Path,
         help="Новый каталог версии внутри manifests/results",
     )
+    parser.add_argument(
+        "--pdf-pages", type=int, choices=(0, 1, 2), default=0,
+        help="Дополнительно просмотреть первые 1–2 страницы полученных PDF без OCR; по умолчанию 0",
+    )
     options = parser.parse_args(arguments)
 
     try:
         rows, summary = build_classification_candidates(
-            project_root, snapshot_path=options.snapshot,
+            project_root, snapshot_path=options.snapshot, pdf_pages=options.pdf_pages,
         )
         output = export_classification_candidates(project_root, options.output_dir, rows, summary)
 
@@ -43,6 +47,14 @@ def main(arguments: list[str] | None = None, *, project_root: Path = PROJECT_ROO
         parser.error(f"Не удалось подготовить классификационные коды: {exception}")
 
     print(f"Проверено текстовых артефактов: {summary['text_artifacts_scanned']}.")
+
+    if options.pdf_pages:
+        print(
+            f"Проверено PDF: {summary['pdf_artifacts_scanned']}; "
+            f"прочитано страниц: {summary['pdf_pages_scanned']}; "
+            f"отложенных замечаний: {summary['pdf_deferred_count']} (подробности в summary.json)."
+        )
+
     print(f"Связано карточек метаданных: {summary['metadata_items_matched']}.")
     print(f"Найдено групп кодов: {len(rows)} у {summary['works_with_candidates']} работ.")
     print(f"Кандидаты для проверки: {output / 'candidates.jsonl'}")

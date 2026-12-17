@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .classification_codes import extract_classification_codes
+from .classification_pdf import MAX_PDF_PAGES, extract_pdf_classification_codes
 from .h2_candidate_export import _checked_path
 from .h2_candidate_input import CandidateSnapshot, read_candidate_snapshot
 from .jinr_registration import _json_object
@@ -241,9 +242,12 @@ def _mark_variants(rows: list[dict[str, Any]]) -> None:
 
 
 def build_classification_candidates(
-    project_root: Path, *, snapshot_path: Path | None = None,
+    project_root: Path, *, snapshot_path: Path | None = None, pdf_pages: int = 0,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Подготовить находки для зарегистрированных работ без сети и изменения данных."""
+
+    if type(pdf_pages) is not int or not 0 <= pdf_pages <= MAX_PDF_PAGES:
+        raise ValueError("Число просматриваемых страниц PDF должно быть от 0 до 2")
 
     root = Path(project_root).resolve()
     catalog = SchemaCatalog(SCHEMA_DIR)
@@ -253,11 +257,31 @@ def build_classification_candidates(
     input_files = [works_input, artifacts_input]
     rows: list[dict[str, Any]] = []
     scanned = 0
+    pdf_scanned = 0
+    pdf_pages_scanned = 0
+    pdf_pages_with_text = 0
+    pdf_deferred: list[dict[str, Any]] = []
     text_work_ids: set[str] = set()
 
     for artifact in artifacts:
         if artifact["work_id"] not in work_index:
             raise ValueError(f"Артефакт ссылается на неизвестную работу: {artifact['work_id']}")
+
+        if (
+            pdf_pages and artifact["representation"] == "pdf"
+            and artifact["content_role"] == "full_text"
+            and artifact["acquisition_status"] in {"retrieved", "recorded"}
+        ):
+            findings, report = extract_pdf_classification_codes(
+                root, work_index[artifact["work_id"]], artifact, page_limit=pdf_pages,
+            )
+            rows.extend(_candidate(work_index[artifact["work_id"]], group, source) for group, source in findings)
+            input_files.append({"path": artifact["path"], "sha256": artifact["sha256"]})
+            pdf_scanned += 1
+            pdf_pages_scanned += report["pages_scanned"]
+            pdf_pages_with_text += report["pages_with_text"]
+            pdf_deferred.extend(report["deferred"])
+            continue
 
         if (
             artifact["representation"] not in {"plain_text", "ocr_text"}
@@ -323,6 +347,13 @@ def build_classification_candidates(
         "registry_changed": False, "labels_assigned": False,
         "review_status": "pending",
     }
+
+    if pdf_pages:
+        summary.update({
+            "pdf_pages": pdf_pages, "pdf_artifacts_scanned": pdf_scanned,
+            "pdf_pages_scanned": pdf_pages_scanned, "pdf_pages_with_text": pdf_pages_with_text,
+            "pdf_deferred_count": len(pdf_deferred), "pdf_deferred": pdf_deferred,
+        })
 
     return rows, summary
 
