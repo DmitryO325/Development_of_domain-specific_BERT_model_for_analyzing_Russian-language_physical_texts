@@ -430,10 +430,33 @@ class JetpArticleTests(unittest.TestCase):
 
         self.assertIsNone(parse_article(html, ARTICLE_URL).pdf_url)
 
+    def test_published_pdf_can_have_an_unpadded_page_number(self) -> None:
+        """Первая страница из одной, двух или трёх цифр сохраняется в исходном виде."""
+
+        for page in ("7", "47", "309"):
+            with self.subTest(page=page):
+                url = ARTICLE_URL.replace("p309", f"p{page}")
+                html = ARTICLE_HTML.replace("стр. 309", f"стр. {page}").replace("_0309.pdf", f"_{page}.pdf")
+                pdf_url = PDF_URL.replace("_0309.pdf", f"_{page}.pdf")
+
+                self.assertEqual(parse_article(html, url).pdf_url, pdf_url)
+                self.assertIsNone(parse_article(html, url, legacy_pdf_links=True).pdf_url)
+
+    def test_competing_published_forms_are_not_guessed(self) -> None:
+        """Если сайт указал два разных адреса того же PDF, новый разбор не выбирает между ними."""
+
+        html = ARTICLE_HTML.replace("</P>", '<a href="/cgi-bin/dn/r_170_309.pdf">PDF</a></P>')
+
+        self.assertIsNone(parse_article(html, ARTICLE_URL).pdf_url)
+        self.assertEqual(parse_article(html, ARTICLE_URL, legacy_pdf_links=True).pdf_url, PDF_URL)
+
     def test_english_or_wrong_page_pdf_is_not_selected(self) -> None:
         """PDF английского перевода или соседней статьи не принадлежит карточке."""
 
-        for replacement in ("e_143_0309.pdf", "r_170_0310.pdf", "r_169_0309.pdf"):
+        for replacement in (
+            "e_143_0309.pdf", "r_170_0310.pdf", "r_169_0309.pdf", "e_143_309.pdf",
+            "r_170_310.pdf", "r_169_309.pdf", "r_170_309_supplement.pdf",
+        ):
             with self.subTest(replacement=replacement):
                 html = ARTICLE_HTML.replace("r_170_0309.pdf", replacement)
                 self.assertIsNone(parse_article(html, ARTICLE_URL).pdf_url)

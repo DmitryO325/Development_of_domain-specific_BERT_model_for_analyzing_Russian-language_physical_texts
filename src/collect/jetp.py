@@ -19,7 +19,8 @@ JOURNAL_NAME = "Журнал экспериментальной и теорет�
 INDEX_PATH = "/cgi-bin/r/index"
 NUMBER = r"[1-9][0-9]*"
 ARTICLE_PATH = re.compile(rf"{INDEX_PATH}/(?:r/)?({NUMBER})/({NUMBER})/p({NUMBER})")
-PDF_PATH = re.compile(rf"/cgi-bin/dn/r_({NUMBER})_([0-9]{{4,5}})\.pdf")
+PDF_PATH = re.compile(rf"/cgi-bin/dn/r_({NUMBER})_([1-9][0-9]{{0,2}}|[0-9]{{4,5}})\.pdf")
+JETP_CARD_SCHEMA = "jetp-collected-article-v2"
 VOID_TAGS = {
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link",
     "meta", "param", "source", "track", "wbr",
@@ -527,7 +528,7 @@ def _doi(elements: list[_Element]) -> str | None:
 
 
 def _pdf_url(
-    elements: list[_Element], page_url: str, volume: int, first_page: int
+    elements: list[_Element], page_url: str, volume: int, first_page: int, *, legacy_pdf_links: bool,
 ) -> str | None:
     """Принять явный русский PDF с совпадающими томом и первой страницей."""
 
@@ -546,6 +547,7 @@ def _pdf_url(
 
         if (
             matched is not None and
+            (not legacy_pdf_links or len(matched.group(2)) >= 4) and
             int(matched.group(1)) == volume and
             int(matched.group(2)) == first_page
         ):
@@ -554,7 +556,7 @@ def _pdf_url(
     return next(iter(urls)) if len(urls) == 1 else None
 
 
-def parse_article(html: str, page_url: str) -> Document:
+def parse_article(html: str, page_url: str, *, legacy_pdf_links: bool = False) -> Document:
     """Прочитать название и аннотацию карточки; не объявлять HTML полным текстом."""
 
     if classify_url(page_url) != "article":
@@ -600,7 +602,7 @@ def parse_article(html: str, page_url: str) -> Document:
         authors=_authors(elements),
         published=str(year) if year is not None else None,
         pdf_url=(
-            _pdf_url(elements, page_url, volume, first_page)
+            _pdf_url(elements, page_url, volume, first_page, legacy_pdf_links=legacy_pdf_links)
             if language == "ru" else None
         ),
         language=language,

@@ -89,6 +89,9 @@ class JournalSource:
     def parse_article(self, html: str, page_url: str) -> Document:
         """Получить метаданные; PDF останется отдельным исходным артефактом."""
 
+        if self.source_id == "ufn":
+            return self.module.parse_article(html, page_url, defer_unknown_selection=True)
+
         return self.module.parse_article(html, page_url)
 
     def decode_body(self, body: bytes, encoding: str) -> str:

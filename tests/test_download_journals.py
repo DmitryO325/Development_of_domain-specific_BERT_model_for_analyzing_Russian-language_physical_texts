@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import tempfile
@@ -36,6 +37,10 @@ class DownloadJournalsTests(unittest.TestCase):
         self.collector.deferred_issues_count = 0
         self.collector.deferred_entries_count = 0
         self.collector.deferred_issues = {}
+        self.collector.deferred_pdfs_count = 0
+        self.collector.deferred_pdfs = {}
+        self.collector.deferred_collections_count = 0
+        self.collector.deferred_collections = {}
         self.collector.article_limit_reached = False
         self.collector.archive.state_dir = self.state_dir
 
@@ -66,6 +71,27 @@ class DownloadJournalsTests(unittest.TestCase):
         self.collector.prepare.assert_called_once_with()
         self.collector.crawl.assert_not_called()
         self.collector.collect_article.assert_not_called()
+
+    def test_article_list_checks_all_urls_before_collection(self) -> None:
+        """Некорректная строка в конце списка не приводит к частичной загрузке."""
+
+        list_path = self.state_dir / "urls.txt"
+        list_path.write_text(f"{ARTICLE}\nhttps://other.invalid/file.pdf\n", encoding="utf-8")
+
+        self.assertEqual(main(["articles", "jetp", str(list_path)]), 1)
+        self.collector.collect_article.assert_not_called()
+
+    def test_article_list_skips_duplicates_and_records_digest(self) -> None:
+        """Повтор одной ссылки даёт одну карточку, а сводка указывает точный исходный список."""
+
+        list_path = self.state_dir / "urls.txt"
+        list_path.write_text(f"{ARTICLE}\n\n{ARTICLE}\n", encoding="utf-8")
+
+        self.assertEqual(main(["articles", "jetp", str(list_path)]), 0)
+        self.collector.collect_article.assert_called_once_with(ARTICLE)
+        summary = json.loads((self.state_dir / "last_run.json").read_bytes())
+        self.assertEqual(summary["listed_articles"], 1)
+        self.assertEqual(summary["url_list_sha256"], hashlib.sha256(list_path.read_bytes()).hexdigest())
 
     def test_crawl_passes_limits_and_start(self) -> None:
         """Явная точка начала и лимит статей доходят до сборщика."""
@@ -299,6 +325,39 @@ class DownloadJournalsTests(unittest.TestCase):
         status, error, _ = _attempt_result(task, queue, summary_path, exit_code)
         self.assertEqual(status, "blocked")
         self.assertIn("run_id", str(error))
+
+    def test_runner_accepts_ufn_result_with_deferred_pdf(self) -> None:
+        """Повреждённый PDF УФН отражается в сводке и не блокирует протокол непрерывной очереди."""
+
+        article_url = "https://ufn.ru/ru/articles/2016/1/h/"
+        self.collector.pdf_count = 0
+        self.collector.deferred_pdfs_count = 1
+        self.collector.deferred_pdfs = {article_url: {
+            "article_url": article_url,
+            "pdf_url": "https://ufn.ru/ufn2016/ufn2016_1/Russian/r161h.pdf",
+            "reason_code": "repaired_structure",
+            "record_path": "deferred_pdfs/example.json",
+        }}
+        task = {
+            "source_id": "ufn", "last_run_id": "ufn-deferred-run", "volume": None,
+            "journal_id": None, "metadata_only": False,
+        }
+        queue = {"ioffe_origin": "http://journals.ioffe.ru"}
+        summary_path = self.state_dir.resolve() / "ufn-deferred-run.json"
+        command = _command(task, queue, summary_path, 60.0)
+        exit_code = main(command[4:])
+        status, error, _ = _attempt_result(task, queue, summary_path, exit_code)
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(status, "complete_with_deferred", error)
+        self.assertIn("отложенные", str(error))
+        self.assertEqual(summary["cards_processed"], 1)
+        self.assertEqual(summary["cards_with_pdf"], 0)
+        self.assertEqual(summary["deferred_pdfs_count"], 1)
+        self.assertEqual(summary["deferred_pdfs"], list(self.collector.deferred_pdfs.values()))
+        self.assertEqual(summary["deferred_issues_count"], 0)
+        self.assertFalse(summary["metadata_only"])
 
 
 class JournalClientTests(unittest.TestCase):

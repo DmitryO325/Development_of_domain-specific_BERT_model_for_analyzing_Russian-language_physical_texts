@@ -8,17 +8,44 @@ import re
 
 from collections.abc import Callable
 from email.message import Message
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
 
 from .base import Document, HttpResponseSnapshot, USER_AGENT
 from .ioffe_archive import IoffeArchive, write_json
-from .ioffe_collection import _pdf_page_count
+from .ioffe_collection import PdfStructureError, _pdf_page_count
 from .ioffe_http import IoffeError
-from .jetp import validate_volume_page
+from .jetp import JETP_CARD_SCHEMA, validate_volume_page
 from .jetp_form_archive import select_volume
 from .journal_sources import JournalSource
+
+DEFERRED_PDF_SOURCES = frozenset({"ufn", "jetp"})
+
+
+def _check_deferred_record(
+    path: Path,
+    record: dict[str, Any],
+    *,
+    read_error: str,
+    conflict_error: str,
+) -> bool:
+    """Проверить содержимое сохранённой записи и сообщить, есть ли она."""
+
+    if not path.exists():
+        return False
+
+    try:
+        existing = json.loads(path.read_text(encoding="utf-8"))
+
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exception:
+        raise IoffeError(f"{read_error}: {path}") from exception
+
+    if existing != record:
+        raise IoffeError(f"{conflict_error}: {path}")
+
+    return True
 
 
 def decode_html(
@@ -70,6 +97,8 @@ class JournalCollector:
         self.new_records = 0
         self.pdf_count = 0
         self.deferred_issues: dict[str, dict[str, Any]] = {}
+        self.deferred_pdfs: dict[str, dict[str, Any]] = {}
+        self.deferred_collections: dict[str, dict[str, Any]] = {}
         self.article_limit_reached = False
         self.download_pdfs = download_pdfs
         self.refresh_urls = set(refresh_urls)
@@ -192,7 +221,7 @@ class JournalCollector:
         self.source.validate_url(document.url)
 
         record: dict[str, Any] = {
-            "schema_version": "journal-collected-article-v1",
+            "schema_version": JETP_CARD_SCHEMA if self.source.source_id == "jetp" else "journal-collected-article-v1",
             "source_id": self.source.source_id,
             "document": document.to_dict(),
             "metadata_page_url": metadata_snapshot.requested_url,
@@ -205,14 +234,35 @@ class JournalCollector:
         if document.language != "ru":
             record["status"] = "skipped_non_russian"
 
+        elif self.source.source_id == "ufn" and document.extra.get("pdf_selection_status") in {
+            "deferred_multiple_materials", "deferred_ambiguous_pdfs",
+        }:
+            # DOI карточки не переносится на её отдельные файлы или версии.
+            self._defer_collection(document, metadata_snapshot)
+
         elif document.pdf_url is not None and self.download_pdfs:
             if self.source.classify_url(document.pdf_url) != "pdf":
                 raise IoffeError("Ссылка PDF ведёт вне проверенных путей источника")
 
             snapshot = self._get(document.pdf_url)
-            record["page_count"] = _pdf_page_count(snapshot)
-            record["pdf_response"] = self.archive.evidence_for(snapshot)
-            record["status"] = "pdf_downloaded"
+
+            try:
+                page_count = _pdf_page_count(snapshot)
+
+            except PdfStructureError as exception:
+                if self.source.source_id not in DEFERRED_PDF_SOURCES:
+                    raise
+
+                # Ошибки сети, MIME и целостности кеша сюда не попадают.
+                # Непроверенный PDF не передаётся регистратору как готовый файл.
+                self._defer_pdf(document, metadata_snapshot, snapshot, exception)
+
+            else:
+                record["page_count"] = page_count
+                record["pdf_response"] = self.archive.evidence_for(snapshot)
+                record["status"] = "pdf_downloaded"
+                self.deferred_pdfs.pop(document.url, None)
+                self.deferred_collections.pop(document.url, None)
 
         elif document.pdf_url is not None:
             record["pdf_download_status"] = "not_requested"
@@ -229,6 +279,132 @@ class JournalCollector:
         print(f"[{self.source.source_id}: {self.completed}] {record['status']}: {document.title[:100]}", flush=True)
 
         return record
+
+    @property
+    def deferred_collections_count(self) -> int:
+        """Вернуть число сводных карточек с отложенным выбором PDF в текущем проходе."""
+
+        return len(self.deferred_collections)
+
+    def _defer_collection(
+        self,
+        document: Document,
+        metadata_snapshot: HttpResponseSnapshot,
+    ) -> None:
+        """Сохранить ссылки для ручной проверки, не объединяя работы или версии."""
+
+        status = document.extra.get("pdf_selection_status")
+        known_compilation = status == "deferred_multiple_materials"
+
+        if (
+            self.source.source_id != "ufn" or document.url != metadata_snapshot.requested_url or
+            document.pdf_url is not None or status not in {"deferred_multiple_materials", "deferred_ambiguous_pdfs"} or
+            known_compilation != (document.extra.get("publication_kind") == "issue_compilation")
+        ):
+            raise IoffeError("Отложенный список материалов не соответствует сводной карточке УФН")
+
+        candidates = document.extra.get("pdf_candidates")
+
+        if not isinstance(candidates, list) or len(candidates) < 2 or any(
+            not isinstance(candidate, dict) or set(candidate) != {"label", "url"} or
+            not isinstance(candidate["label"], str) or not candidate["label"].strip() or
+            not isinstance(candidate["url"], str) or self.source.classify_url(candidate["url"]) != "pdf"
+            for candidate in candidates
+        ):
+            raise IoffeError("Сводная карточка УФН содержит неполный список подписанных PDF")
+
+        if len({candidate["url"] for candidate in candidates}) != len(candidates):
+            raise IoffeError("В отложенном списке материалов УФН повторяются ссылки PDF")
+
+        record: dict[str, Any] = {
+            "schema_version": "journal-deferred-collection-v1" if known_compilation else "journal-deferred-pdf-selection-v1",
+            "source_id": self.source.source_id,
+            "article_url": document.url,
+            "status": status,
+            "reason": (
+                "Сводная карточка перечисляет отдельные материалы; единственный PDF не определён"
+                if known_compilation else "У опубликованных PDF не установлено назначение; требуется ручная проверка"
+            ),
+            "card_response": self.archive.evidence_for(metadata_snapshot),
+            "pdf_candidates": candidates,
+            "registered": False,
+            "training_eligibility": "not_assessed",
+        }
+        # Список ссылок и HTTP-свидетельство входят в ключ: новое содержимое
+        # получает отдельную запись, прежние отложенные материалы не исчезают.
+        digest = hashlib.sha256(json.dumps(record, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+        relative_path = f"deferred_collections/{digest}.json"
+        record_path = self.archive.state_dir / relative_path
+
+        if not _check_deferred_record(
+            record_path,
+            record,
+            read_error="Не удалось проверить отложенную сводную карточку",
+            conflict_error="Отложенная сводная карточка не совпадает с сохранённой версией",
+        ):
+            write_json(record_path, record)
+
+        self.deferred_collections[document.url] = {
+            "article_url": document.url,
+            "record_path": relative_path,
+            "pdf_count": len(candidates),
+        }
+        print(f"ОТЛОЖЕНО [{self.source.source_id}]: карточка {document.url}, "
+              f"PDF-ссылок: {len(candidates)}. Материалы не скачивались; "
+              f"ссылки и свидетельство сохранены: {record_path}. Обход продолжается.", flush=True)
+
+    @property
+    def deferred_pdfs_count(self) -> int:
+        """Вернуть число карточек с PDF, отложенным в текущем проходе из-за структуры."""
+
+        return len(self.deferred_pdfs)
+
+    def _defer_pdf(
+        self,
+        document: Document,
+        metadata_snapshot: HttpResponseSnapshot,
+        pdf_snapshot: HttpResponseSnapshot,
+        pdf_error: PdfStructureError,
+    ) -> None:
+        """Сохранить отказ отдельно от готовых карточек, не исправляя байты PDF."""
+
+        if self.source.source_id not in DEFERRED_PDF_SOURCES or document.pdf_url != pdf_snapshot.requested_url:
+            raise IoffeError("Отложенный PDF не соответствует карточке поддержанного журнала")
+
+        record: dict[str, Any] = {
+            "schema_version": "journal-deferred-pdf-v1",
+            "source_id": self.source.source_id,
+            "article_url": document.url,
+            "pdf_url": document.pdf_url,
+            "status": "deferred_invalid_pdf",
+            "reason_code": pdf_error.reason_code,
+            "reason": str(pdf_error),
+            "card_response": self.archive.evidence_for(metadata_snapshot),
+            "pdf_response": self.archive.evidence_for(pdf_snapshot),
+            "registered": False,
+            "training_eligibility": "not_assessed",
+        }
+        # Ключ включает оба HTTP-свидетельства и причину: новый ответ или
+        # новая диагностика не должны затирать прежний результат проверки.
+        digest = hashlib.sha256(json.dumps(record, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+        relative_path = f"deferred_pdfs/{digest}.json"
+        record_path = self.archive.state_dir / relative_path
+
+        _check_deferred_record(
+            record_path,
+            record,
+            read_error="Не удалось проверить отложенный PDF",
+            conflict_error="Отложенный PDF не совпадает с сохранённой версией",
+        )
+        write_json(record_path, record)
+        self.deferred_pdfs[document.url] = {
+            "article_url": document.url,
+            "pdf_url": document.pdf_url,
+            "record_path": relative_path,
+            "reason_code": record["reason_code"],
+        }
+        print(f"ОТЛОЖЕНО [{self.source.source_id}]: PDF {document.pdf_url}; {record['reason']}. "
+              f"Исходник и свидетельство сохранены: {record_path}. Обход продолжается.", flush=True)
 
     @property
     def deferred_issues_count(self) -> int:
@@ -278,16 +454,12 @@ class JournalCollector:
         }
 
         # Новое HTTP-свидетельство получает отдельный файл; прежняя версия сохраняется.
-        if record_path.exists():
-            try:
-                existing = json.loads(record_path.read_text(encoding="utf-8"))
-
-            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exception:
-                raise IoffeError(f"Не удалось проверить отложенное оглавление: {record_path}") from exception
-
-            if existing != record:
-                raise IoffeError(f"Отложенное оглавление не совпадает с сохранённой версией: {record_path}")
-
+        _check_deferred_record(
+            record_path,
+            record,
+            read_error="Не удалось проверить отложенное оглавление",
+            conflict_error="Отложенное оглавление не совпадает с сохранённой версией",
+        )
         write_json(record_path, record)
         self.deferred_issues[url] = {
             "issue_url": url,

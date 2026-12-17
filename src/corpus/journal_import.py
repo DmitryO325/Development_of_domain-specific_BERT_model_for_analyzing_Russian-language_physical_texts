@@ -17,6 +17,7 @@ from src.collect.ioffe import IOFFE_JOURNALS, parse_article as parse_ioffe_artic
 from src.collect.ioffe_archive import MAX_METADATA_BYTES, _validate_snapshot
 from src.collect.ioffe_collection import _html, _pdf_page_count
 from src.collect.ioffe_http import MAX_RESPONSE_BYTES, IoffeError, validate_ioffe_url
+from src.collect.jetp import JETP_CARD_SCHEMA, parse_article as parse_jetp_article
 from src.collect.journal_collection import decode_html
 from src.collect.journal_sources import get_source
 from src.collect.ufn_journal import parse_article as parse_ufn_article
@@ -205,24 +206,30 @@ def _reparse_document(
         role = adapter.classify_url(snapshot.requested_url)
 
         if role == "article" and url == snapshot.requested_url:
-            document = adapter.parse_article(html, url)
+            if source == "jetp" and record["schema_version"] == "journal-collected-article-v1":
+                # Закреплённые карточки v1 принимали номера страниц только из четырёх или пяти цифр.
+                document = parse_jetp_article(html, url, legacy_pdf_links=True)
+            else:
+                document = adapter.parse_article(html, url)
 
-            if (
-                source == "ufn" and record.get("status") == "metadata_only" and
-                stored_document.get("pdf_url") is None and document.pdf_url is not None and
-                json.dumps(stored_document, sort_keys=True) != json.dumps(document.to_dict(), sort_keys=True)
-            ):
-                # Старые неизменяемые партии сохраняют результат прежней политики
-                # PDF-ссылок. Новую ссылку учитываем только после повторного сбора;
-                # остальные поля обязаны точно воспроизводиться по исходному HTML.
-                legacy_document = parse_ufn_article(html, url, legacy_pdf_links=True)
+            if source == "ufn":
+                stored_extra = stored_document.get("extra")
+                legacy_pdf_links = (
+                    record.get("status") == "metadata_only" and
+                    stored_document.get("pdf_url") is None and document.pdf_url is not None
+                )
+                legacy_pacs_links = (
+                    isinstance(stored_extra, dict) and
+                    stored_extra.get("pacs_codes_raw") != document.extra.get("pacs_codes_raw")
+                )
 
-                if (
-                    legacy_document.pdf_url is None and
-                    json.dumps(stored_document, sort_keys=True) ==
-                    json.dumps(legacy_document.to_dict(), sort_keys=True)
-                ):
-                    document = legacy_document
+                # Прежние карточки сохраняли PACS только из ссылок и распознавали
+                # меньше форматов PDF. Ниже по-прежнему сверяется документ целиком.
+                if legacy_pdf_links or legacy_pacs_links:
+                    document = parse_ufn_article(
+                        html, url, legacy_pdf_links=legacy_pdf_links, legacy_pacs_links=legacy_pacs_links,
+                        defer_unknown_selection=not legacy_pdf_links,
+                    )
 
         elif source == "quantum" and role == "issue" and adapter.classify_url(url) == "pdf":
             matches = [document for document in adapter.parse_issue_articles(html, snapshot.requested_url)
@@ -299,7 +306,11 @@ def read_collected_article(path: Path, *, source: str, raw_root: Path) -> Collec
         record = json.loads(_read_bytes(path, MAX_RECORD_BYTES))
         expected_schema = "ioffe-collected-article-v1" if source == "ioffe" else "journal-collected-article-v1"
 
-        if not isinstance(record, dict) or record.get("schema_version") != expected_schema:
+        supported_schemas = {expected_schema}
+        if source == "jetp":
+            supported_schemas.add(JETP_CARD_SCHEMA)
+
+        if not isinstance(record, dict) or record.get("schema_version") not in supported_schemas:
             raise CollectedArticleError("Неизвестный формат собранной карточки")
 
         if source != "ioffe" and record.get("source_id") != source:

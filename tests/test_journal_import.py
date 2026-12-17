@@ -19,6 +19,7 @@ from src.collect.base import HttpResponseSnapshot
 from src.collect.ioffe import IOFFE_JOURNALS, parse_article as parse_ioffe_article
 from src.collect.ioffe_archive import IoffeArchive
 from src.collect.ioffe_http import validate_ioffe_url
+from src.collect.jetp import JETP_CARD_SCHEMA
 from src.collect.journal_sources import get_source
 from src.corpus.journal_import import (
     COLLECTED_SOURCES,
@@ -133,6 +134,30 @@ class JournalImportTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
 
+    def test_jetp_replays_the_link_policy_of_each_card_version(self) -> None:
+        """Историческая карточка воспроизводится без PDF, а новая сверяется с его опубликованной ссылкой."""
+
+        html = JETP_HTML.replace("_0309.pdf", "_309.pdf")
+        path, record, _ = self._fixture("jetp", html=html, with_pdf=False)
+        published_url = record["document"]["pdf_url"]
+        record["document"]["pdf_url"] = None
+        self._save_record(path, record)
+
+        previous = read_collected_article(path, source="jetp", raw_root=self.raw)
+        self.assertIsNone(previous.document.pdf_url)
+
+        record["schema_version"] = JETP_CARD_SCHEMA
+        self._save_record(path, record)
+        with self.assertRaises(CollectedArticleError):
+            read_collected_article(path, source="jetp", raw_root=self.raw)
+
+        record["document"]["pdf_url"] = published_url
+        self._save_record(path, record)
+        current = read_collected_article(path, source="jetp", raw_root=self.raw)
+        self.assertEqual(current.document.pdf_url, published_url)
+        self.assertIsNone(current.pdf_response)
+        self.client.get_response.assert_not_called()
+
     def test_all_source_profiles_and_pdfs(self) -> None:
         """Все пять сборщиков читаются с правильной группой, метаданными и PDF."""
 
@@ -198,6 +223,57 @@ class JournalImportTests(unittest.TestCase):
 
         path, record, _ = self._fixture("ufn", with_pdf=False, html=UFN_HTML.replace("r268a.pdf", "r268z.pdf"))
         record["document"]["pdf_url"] = None
+        self._save_record(path, record)
+
+        with self.assertRaisesRegex(CollectedArticleError, "повторным разбором"):
+            read_collected_article(path, source="ufn", raw_root=self.raw)
+
+    def test_ufn_replays_only_the_exact_historical_pacs_list(self) -> None:
+        """Принимаются полный список и прежнее извлечение из ссылок без иных изменений."""
+
+        html = UFN_HTML.replace("04.20.&minus;q</a>,", "04.20.&minus;q</a>, 42.27.Te,")
+        path, record, _ = self._fixture("ufn", html=html)
+        current = read_collected_article(path, source="ufn", raw_root=self.raw)
+        self.assertEqual(current.document.extra["pacs_codes_raw"], ["04.20.−q", "42.27.Te", "04.70.Bw"])
+
+        extra = record["document"]["extra"]
+        extra["pacs_codes_raw"] = ["04.20.−q", "04.70.Bw"]
+        self._save_record(path, record)
+        before = path.read_bytes()
+        historical = read_collected_article(path, source="ufn", raw_root=self.raw)
+
+        self.assertEqual(historical.document.to_dict(), record["document"])
+        self.assertEqual(path.read_bytes(), before)
+
+        for codes in (["04.20.−q"], ["42.27.Te", "04.70.Bw"], ["04.70.Bw", "04.20.−q"], ["99.99.Xx"]):
+            with self.subTest(codes=codes):
+                extra["pacs_codes_raw"] = codes
+                self._save_record(path, record)
+
+                with self.assertRaisesRegex(CollectedArticleError, "повторным разбором"):
+                    read_collected_article(path, source="ufn", raw_root=self.raw)
+
+    def test_ufn_legacy_pacs_and_pdf_can_be_absent_together(self) -> None:
+        """Проверяется прежняя карточка, где и PDF, и коды без ссылок не были замечены."""
+
+        url = "https://ufn.ru/ru/articles/2015/5/i/"
+        pdf_url = "https://ufn.ru/ufn15/ufn15_5/Russian/r155i.pdf"
+        html = UFN_HTML.replace(UFN_PDF_URL, pdf_url).replace(
+            urlsplit(UFN_PDF_URL).path, urlsplit(pdf_url).path,
+        ).replace(UFN_URL, url).replace(
+            '<span class="gray">PACS:</span>', '<span class="gray">PACS:</span> 42.27.Te<br>',
+        )
+        path, record, _ = self._fixture("ufn", html=html, with_pdf=False, article_url=url)
+        document = record["document"]
+        self.assertEqual(document["pdf_url"], pdf_url)
+        self.assertEqual(document["extra"].pop("pacs_codes_raw"), ["42.27.Te"])
+        document["pdf_url"] = None
+        self._save_record(path, record)
+
+        historical = read_collected_article(path, source="ufn", raw_root=self.raw)
+        self.assertEqual(historical.document.to_dict(), document)
+
+        document["title"] = "Подмена"
         self._save_record(path, record)
 
         with self.assertRaisesRegex(CollectedArticleError, "повторным разбором"):

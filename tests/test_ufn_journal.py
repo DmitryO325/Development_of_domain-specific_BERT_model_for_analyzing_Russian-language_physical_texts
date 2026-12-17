@@ -200,6 +200,57 @@ class UfnArticleTests(unittest.TestCase):
         self.assertEqual(document.extra["content_role"], "metadata_only")
         self.assertEqual(document.extra["text_source"], "abstract")
 
+    def test_pacs_preserve_plain_text_between_links_and_its_order(self) -> None:
+        """Смешанное поле включает коды до, между и после ссылок без повторов."""
+
+        html = ARTICLE_HTML.replace(
+            '<span class="gray">PACS:</span>', '<span class="gray">PACS:</span> 42.55.f, ',
+        ).replace(
+            '04.20.&minus;q</a>,', '04.20.&minus;q</a>, 42.27.Te, 52.38.r, ',
+        ).replace(
+            '04.70.Bw</a>', '04.70.Bw</a>, 42.27.Te, <em>81.05.kf</em>',
+        )
+
+        self.assertEqual(parse_article(html, ARTICLE_URL).extra["pacs_codes_raw"], [
+            "42.55.f", "04.20.−q", "42.27.Te", "52.38.r", "04.70.Bw", "81.05.kf",
+        ])
+
+    def test_plain_pacs_keep_nonstandard_suffixes_and_stop_at_next_field(self) -> None:
+        """Коды без ссылок не дополняются точками или буквами, поля за подписью исключены."""
+
+        html = ARTICLE_HTML.replace(
+            '<span class="gray">PACS:</span>',
+            '<span class="gray">PACS:</span> 29.40Ka, 29.30&nbsp;Aj, 94.20.-у; 87.19.L -, 52.27. Lw'
+            '<span class="gray">Другое поле:</span>',
+        )
+
+        self.assertEqual(parse_article(html, ARTICLE_URL).extra["pacs_codes_raw"], [
+            "29.40Ka", "29.30 Aj", "94.20.-у", "87.19.L -", "52.27. Lw",
+        ])
+
+    def test_pacs_ignore_hidden_codes_and_incomplete_fragments(self) -> None:
+        """Скрытые узлы, адрес ссылки и обрывки кодов не дают новых назначений."""
+
+        html = ARTICLE_HTML.replace(
+            '<span class="gray">PACS:</span>',
+            '<span class="gray">PACS:</span> <span hidden>28.65.+s</span>, '
+            '<a href="/ru/pacs/29.40.Ka,42.25.Ja/">все</a>, 64., 3.75.Kk, 97.31.Aaa, 42.25.Ja<br>',
+        )
+
+        self.assertEqual(parse_article(html, ARTICLE_URL).extra["pacs_codes_raw"], ["42.25.Ja"])
+
+    def test_pacs_preserve_unusual_separator_and_unfinished_suffix(self) -> None:
+        """Сохраняются обе стороны разделителя и знак без придуманной буквы."""
+
+        html = ARTICLE_HTML.replace(
+            '<span class="gray">PACS:</span>',
+            '<span class="gray">PACS:</span> 06.20.Jr. 12.10.Kt, 11.10.-<br>',
+        )
+
+        self.assertEqual(parse_article(html, ARTICLE_URL).extra["pacs_codes_raw"], [
+            "06.20.Jr", "12.10.Kt", "11.10.-",
+        ])
+
     def test_article_can_have_no_abstract_or_authors(self) -> None:
         """Редакционная заметка без авторов и аннотации не получает выдуманных полей."""
 

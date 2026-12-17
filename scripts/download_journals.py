@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import sys
 
@@ -24,6 +25,7 @@ from src.collect.ioffe_http import IoffeClient, IoffeError, IoffeTransientNetwor
 from src.collect.jetp import START_URL as JETP_START_URL  # noqa: E402
 from src.collect.journal_collection import JournalCollector  # noqa: E402
 from src.collect.journal_sources import SOURCE_MODULES, JournalSource, get_source  # noqa: E402
+from src.collect.run_summary import write_run_summary  # noqa: E402
 
 STATE_ROOT = PROJECT_ROOT / "manifests" / "imports" / "journals"
 OUTPUT_ROOT = PROJECT_ROOT / "data" / "raw" / "journals"
@@ -109,6 +111,22 @@ def _positive(value: str) -> int:
     return number
 
 
+def _article_list(path: Path, source: JournalSource) -> tuple[list[str], str]:
+    """Проверить весь список до первого запроса и сохранить порядок уникальных карточек."""
+
+    content = path.read_bytes()
+    urls = dict.fromkeys(line.strip() for line in content.decode("utf-8").splitlines() if line.strip())
+
+    if not urls:
+        raise ValueError("Список карточек пуст")
+
+    for url in urls:
+        if source.classify_url(url) != "article":
+            raise ValueError(f"В списке ожидается адрес карточки выбранного журнала: {url}")
+
+    return list(urls), hashlib.sha256(content).hexdigest()
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Описать явное включение сети и ограниченные порции скачивания."""
 
@@ -138,6 +156,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="Карточек, включая кеш; 0 — без ограничения")
     article = commands.add_parser("article", parents=[common], help="Одна русская карточка и PDF")
     article.add_argument("url")
+    articles = commands.add_parser("articles", parents=[common], help="Карточки из локального списка, по URL в строке")
+    articles.add_argument("url_list", type=Path)
 
     return parser
 
@@ -152,6 +172,7 @@ def main(argv: list[str] | None = None) -> int:
     error: str | None = None
     retryable_error = False
     exit_code = 0
+    list_summary: dict[str, int | str] = {}
 
     try:
         if arguments.refresh_url and not arguments.allow_network:
@@ -175,6 +196,13 @@ def main(argv: list[str] | None = None) -> int:
 
         elif arguments.command == "article":
             collector.collect_article(arguments.url)
+
+        elif arguments.command == "articles":
+            urls, digest = _article_list(arguments.url_list, source)
+            list_summary = {"listed_articles": len(urls), "url_list_sha256": digest}
+
+            for url in urls:
+                collector.collect_article(url)
 
         else:
             if arguments.volume is None:
@@ -203,10 +231,11 @@ def main(argv: list[str] | None = None) -> int:
         if collector.article_limit_reached:
             status = "article_limit"
 
-        elif collector.deferred_issues_count:
+        elif collector.deferred_issues_count or collector.deferred_pdfs_count or collector.deferred_collections_count:
             status = "complete_with_deferred"
 
     summary = {
+        **list_summary,
         "run_id": arguments.run_id,
         "source_id": arguments.source,
         "command": arguments.command,
@@ -220,6 +249,10 @@ def main(argv: list[str] | None = None) -> int:
         "deferred_issues_count": collector.deferred_issues_count if collector is not None else 0,
         "deferred_entries_count": collector.deferred_entries_count if collector is not None else 0,
         "deferred_issues": list(collector.deferred_issues.values()) if collector is not None else [],
+        "deferred_pdfs_count": collector.deferred_pdfs_count if collector is not None else 0,
+        "deferred_pdfs": list(collector.deferred_pdfs.values()) if collector is not None else [],
+        "deferred_collections_count": collector.deferred_collections_count if collector is not None else 0,
+        "deferred_collections": list(collector.deferred_collections.values()) if collector is not None else [],
         "metadata_only": arguments.metadata_only,
         "selected_volume": getattr(arguments, "volume", None),
         "selected_journal": None,
@@ -237,26 +270,16 @@ def main(argv: list[str] | None = None) -> int:
         collector.archive.state_dir if collector is not None
         else arguments.state_dir or STATE_ROOT / arguments.source
     )
-    summary_paths = [state_dir / "last_run.json"]
 
-    if arguments.summary_path is not None and arguments.summary_path not in summary_paths:
-        summary_paths.append(arguments.summary_path)
-
-    for summary_path in summary_paths:
-        try:
-            write_json(summary_path, summary)
-
-        except (OSError, IoffeError, ValueError, TypeError) as exception:
-            print(f"Не удалось сохранить итог запуска: {exception}", file=sys.stderr)
-            exit_code = 1
-            summary["status"] = "error"
-            summary["error"] = f"Не удалось сохранить итог запуска: {exception}"
-            summary["retryable_error"] = False
+    if not write_run_summary(state_dir, summary, arguments.summary_path, write_record=write_json):
+        exit_code = 1
 
     if collector is not None and client is not None:
         print(f"Карточек обработано: {collector.completed}; новых записей: {collector.new_records}; "
               f"с PDF: {collector.pdf_count}; отложено оглавлений: {collector.deferred_issues_count} "
-              f"({collector.deferred_entries_count} публикаций); сетевых запросов: {client.request_count}.")
+              f"({collector.deferred_entries_count} публикаций); отложено PDF: {collector.deferred_pdfs_count}; "
+              f"отложено сводных карточек: {collector.deferred_collections_count}; "
+              f"сетевых запросов: {client.request_count}.")
 
     return exit_code
 
