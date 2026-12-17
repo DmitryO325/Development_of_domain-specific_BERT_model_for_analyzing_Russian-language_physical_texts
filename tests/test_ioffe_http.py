@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import fcntl
 import http.client
 import io
@@ -245,6 +246,7 @@ class IoffeHttpTests(unittest.TestCase):
             ConnectionResetError("reset"), ConnectionAbortedError("aborted"),
             BrokenPipeError("pipe"), http.client.RemoteDisconnected("remote"),
             http.client.IncompleteRead(b"part", 10),
+            OSError(errno.EADDRNOTAVAIL, "Can't assign requested address"),
         )
 
         for failure in failures:
@@ -260,6 +262,36 @@ class IoffeHttpTests(unittest.TestCase):
                     self.assertFalse(self._state()["in_flight"])
                     self.assertEqual(self._state()["next_request_at"], self.timestamp + 60)
 
+    def test_unavailable_address_preserves_pause_before_next_request(self) -> None:
+        """Недоступный адрес не вызывает скрытый повтор GET или POST и сохраняет минутную паузу."""
+
+        for method in ("GET", "POST"):
+            with self.subTest(method=method):
+                self.opener.open.reset_mock()
+                failure = OSError(errno.EADDRNOTAVAIL, "Can't assign requested address")
+                self.opener.open.side_effect = [urllib.error.URLError(failure), self.response]
+                client = IoffeClient(self.state_dir)
+
+                with self.assertRaises(IoffeTransientNetworkError):
+                    if method == "POST":
+                        client.post_form_response(URL, b"a=select&volume=134")
+
+                    else:
+                        client.get_response(URL)
+
+                self.opener.open.assert_called_once()
+                failed_at = self.timestamp
+
+                if method == "POST":
+                    response = client.post_form_response(URL, b"a=select&volume=134")
+
+                else:
+                    response = client.get_response(URL)
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(self.opener.open.call_count, 2)
+                self.assertGreaterEqual(self.timestamp - failed_at, 60)
+
     def test_tls_generic_network_errors_and_error_strings_are_not_retryable(self) -> None:
         """Сертификат, отказ соединения и похожий на timeout текст не разрешают повтор."""
 
@@ -267,6 +299,9 @@ class IoffeHttpTests(unittest.TestCase):
             ssl.SSLCertVerificationError("certificate"), ssl.SSLError("TLS"),
             ConnectionRefusedError("refused"), OSError("socket error"),
             http.client.BadStatusLine("invalid"), urllib.error.URLError("timed out"),
+            OSError(errno.EACCES, "Permission denied"),
+            OSError(errno.EADDRINUSE, "Address already in use"),
+            urllib.error.URLError("[Errno 49] Can't assign requested address"),
         )
 
         for failure in failures:
@@ -279,19 +314,21 @@ class IoffeHttpTests(unittest.TestCase):
 
                     self.assertNotIsInstance(captured.exception, IoffeTransientNetworkError)
 
-    def test_timeout_while_writing_rate_state_is_not_network_retry(self) -> None:
+    def test_error_while_writing_rate_state_is_not_network_retry(self) -> None:
         """Типизированная ошибка файловой системы не должна выглядеть сетевым сбоем."""
 
-        client = IoffeClient(self.state_dir)
+        for failure in (TimeoutError("disk"), OSError(errno.EADDRNOTAVAIL, "state storage")):
+            with self.subTest(failure=failure):
+                client = IoffeClient(self.state_dir)
 
-        with (
-            patch.object(client, "_write_state", side_effect=TimeoutError("disk")),
-            self.assertRaises(IoffeError) as captured,
-        ):
-            client.get_response(URL)
+                with (
+                    patch.object(client, "_write_state", side_effect=failure),
+                    self.assertRaises(IoffeError) as captured,
+                ):
+                    client.get_response(URL)
 
-        self.assertNotIsInstance(captured.exception, IoffeTransientNetworkError)
-        self.opener.open.assert_not_called()
+                self.assertNotIsInstance(captured.exception, IoffeTransientNetworkError)
+                self.opener.open.assert_not_called()
 
     def test_failed_rate_write_overrides_transient_network_classification(self) -> None:
         """Неудачная запись паузы после сбоя требует проверки диска, а не нового запроса."""
@@ -308,18 +345,24 @@ class IoffeHttpTests(unittest.TestCase):
         self.assertNotIsInstance(captured.exception, IoffeTransientNetworkError)
         self.assertIn("disk", str(captured.exception))
 
-    def test_incomplete_read_during_success_is_transient_but_http_refusal_is_not(self) -> None:
-        """Обрыв успешного ответа отличается от обрыва тела уже известного отказа HTTP."""
+    def test_network_failure_during_success_is_transient_but_http_refusal_is_not(self) -> None:
+        """Сбой чтения успешного ответа отличается от сбоя после уже известного отказа HTTP."""
 
-        for status in (200, 301, 403, 429, 500, 503):
-            with self.subTest(status=status):
-                self.response.getcode.return_value = status
-                self.response.read.side_effect = http.client.IncompleteRead(b"part", 10)
+        failures = (
+            http.client.IncompleteRead(b"part", 10),
+            OSError(errno.EADDRNOTAVAIL, "Can't assign requested address"),
+        )
 
-                with self.assertRaises(IoffeError) as captured:
-                    IoffeClient(self.state_dir).get_response(URL)
+        for failure in failures:
+            for status in (200, 301, 403, 429, 500, 503):
+                with self.subTest(failure=failure, status=status):
+                    self.response.getcode.return_value = status
+                    self.response.read.side_effect = failure
 
-                self.assertEqual(isinstance(captured.exception, IoffeTransientNetworkError), status == 200)
+                    with self.assertRaises(IoffeError) as captured:
+                        IoffeClient(self.state_dir).get_response(URL)
+
+                    self.assertEqual(isinstance(captured.exception, IoffeTransientNetworkError), status == 200)
 
     def test_mismatched_bytes_are_not_retryable(self) -> None:
         """Неправильная длина уже полученных байтов остаётся ошибкой целостности."""

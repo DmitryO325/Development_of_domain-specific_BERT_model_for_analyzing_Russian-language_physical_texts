@@ -19,6 +19,30 @@ from .ioffe_archive import IoffeArchive, write_json
 from .ioffe_http import IoffeError, validate_ioffe_url
 
 
+def accepted_ioffe_statuses(url: str) -> frozenset[int]:
+    """Сохранять отсутствие robots.txt, не разрешая ошибки карточек и файлов."""
+
+    validate_ioffe_url(url)
+
+    if urlsplit(url).path == "/robots.txt":
+        return frozenset({200, 404, 410})
+
+    return frozenset({200})
+
+
+class PdfStructureError(IoffeError):
+    """Отделять дефект структуры PDF от ошибки доступа, формата ответа или кеша."""
+
+    def __init__(self, reason_code: str, message: str) -> None:
+        """Сохранить устойчивую причину отказа для отдельной проверки исходника."""
+
+        if reason_code not in {"password_required", "repaired_structure", "no_pages", "cannot_open"}:
+            raise ValueError("Неизвестная причина отклонения структуры PDF")
+
+        super().__init__(message)
+        self.reason_code = reason_code
+
+
 def _media_type(snapshot: HttpResponseSnapshot) -> str:
     """Получить единственный MIME-тип ответа, не угадывая формат по URL."""
 
@@ -64,13 +88,22 @@ def _pdf_page_count(snapshot: HttpResponseSnapshot) -> int:
 
     try:
         with pymupdf.open(stream=snapshot.body, filetype="pdf") as document:
-            if document.needs_pass or document.is_repaired or document.page_count < 1:
-                raise IoffeError("PDF зашифрован, повреждён или не содержит страниц")
+            if document.needs_pass:
+                raise PdfStructureError("password_required", "Для открытия PDF требуется пароль")
+
+            if document.is_repaired:
+                raise PdfStructureError("repaired_structure", "Структура PDF восстановлена библиотекой при открытии")
+
+            if document.page_count < 1:
+                raise PdfStructureError("no_pages", "PDF не содержит страниц")
 
             return document.page_count
 
+    except PdfStructureError:
+        raise
+
     except (pymupdf.FileDataError, RuntimeError, ValueError) as exception:
-        raise IoffeError(f"Не удалось открыть PDF: {exception}") from exception
+        raise PdfStructureError("cannot_open", f"Не удалось открыть PDF: {exception}") from exception
 
 
 class IoffeCollector:
@@ -87,14 +120,30 @@ class IoffeCollector:
         self.origin = origin
         self.robots: RobotFileParser | None = None
         self.completed = 0
+        self.new_records = 0
         self.pdf_count = 0
         self.metadata_only_count = 0
 
     def prepare(self) -> None:
         """Проверить robots.txt до обхода; сетевой запуск всегда обновляет правила."""
 
+        self.robots = None
         url = f"{self.origin}/robots.txt"
         snapshot = self.archive.get_response(url, refresh=self.archive.allow_network)
+
+        if snapshot.status_code in {404, 410}:
+            # Как в общем сборщике журналов, сохраняем реальное отсутствие
+            # robots.txt; HTML ошибки не становится набором правил или лицензией.
+            robots = RobotFileParser(url)
+            robots.parse([])
+            self.robots = robots
+            print(f"robots.txt отсутствует (HTTP {snapshot.status_code}); "
+                  "ответ сохранён, минутная пауза действует.", flush=True)
+
+            return
+
+        if snapshot.status_code != 200:
+            raise IoffeError(f"Не удалось проверить robots.txt: HTTP {snapshot.status_code}")
 
         if _media_type(snapshot) != "text/plain":
             raise IoffeError("robots.txt должен быть текстовым ответом, а не HTML-страницей")
@@ -173,8 +222,10 @@ class IoffeCollector:
             record["status"] = "pdf_downloaded"
 
         record_path = self.state_dir / "articles" / f"{article_id}.json"
+        is_new = not record_path.exists()
         write_json(record_path, record)
         self.completed += 1
+        self.new_records += int(is_new)
 
         if record["status"] == "pdf_downloaded":
             self.pdf_count += 1

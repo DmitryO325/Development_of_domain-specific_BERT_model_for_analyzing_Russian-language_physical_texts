@@ -21,11 +21,30 @@ from .ioffe_http import (
     MAX_RESPONSE_BYTES,
     IoffeClient,
     IoffeError,
+    IoffeTransientNetworkError,
     validate_ioffe_url,
 )
 
 MAX_METADATA_BYTES = 128 * 1024
 SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
+PORTAL_RETRY_LIMIT = 3
+PORTAL_PDF_URL = re.compile(
+    r"http://(?:journals\.ioffe\.ru/articles/viewPDF/[1-9][0-9]*|"
+    r"jetpletters\.ru/ps/[1-9][0-9]*/article_[1-9][0-9]*\.pdf)"
+)
+MEPHI_LOGIN_URL = re.compile(r"https://wifi\.mephi\.ru/\?session_id=[a-z0-9]{26}")
+
+
+class IoffeHttpStatusError(IoffeError):
+    """Вернуть статус и заголовки уже сохранённого ответа, который архив не принял в кеш."""
+
+    def __init__(self, snapshot: HttpResponseSnapshot, evidence_path: Path) -> None:
+        """Привязать ошибку к неизменяемому HTTP-свидетельству."""
+
+        super().__init__(f"HTTP {snapshot.status_code}; повторов и перенаправлений нет. Свидетельство: {evidence_path}")
+        self.status_code = snapshot.status_code
+        self.headers = snapshot.headers
+        self.evidence_path = evidence_path
 
 
 def _json_bytes(record: dict[str, Any]) -> bytes:
@@ -179,6 +198,41 @@ def _snapshot_record(snapshot: HttpResponseSnapshot) -> dict[str, Any]:
     }
 
 
+def _is_pdf_login_redirect(snapshot: HttpResponseSnapshot) -> bool:
+    """Распознать пустой HTTP 307 на страницу входа Wi-Fi МИФИ при запросе PDF."""
+
+    if snapshot.status_code != 307 or snapshot.body or not PORTAL_PDF_URL.fullmatch(snapshot.requested_url):
+        return False
+
+    locations = [value for name, value in snapshot.headers if name == "location"]
+
+    return len(locations) == 1 and MEPHI_LOGIN_URL.fullmatch(locations[0]) is not None
+
+
+def _next_portal_attempt(attempt_path: Path, url: str) -> int:
+    """Сохранить предел отложенных повторов одного PDF между запусками очереди."""
+
+    try:
+        previous = json.loads(_read_bytes(attempt_path, MAX_METADATA_BYTES))
+
+    except FileNotFoundError:
+        return 1
+
+    except (ValueError, RecursionError) as exception:
+        raise IoffeError(f"Повреждена запись предыдущей попытки: {attempt_path}") from exception
+
+    if not isinstance(previous, dict) or previous.get("requested_url") != url:
+        raise IoffeError(f"Предыдущая попытка не соответствует адресу PDF: {attempt_path}")
+
+    # У успешного ответа, другой ошибки и записей старого формата счётчика нет.
+    count = previous.get("wifi_portal_attempt", 0)
+
+    if type(count) is not int or not 0 <= count <= PORTAL_RETRY_LIMIT + 1:
+        raise IoffeError(f"Некорректное число перенаправлений на страницу входа: {attempt_path}")
+
+    return min(count + 1, PORTAL_RETRY_LIMIT + 1)
+
+
 class IoffeArchive:
     """Хранить ответы до разбора содержимого; сеть включается только явным флагом."""
 
@@ -246,6 +300,13 @@ class IoffeArchive:
 
         return self._safe_path(self.state_dir, f"{directory}/{url_digest}.json")
 
+    def has_cached_response(self, url: str) -> bool:
+        """Проверить наличие записи для подсчёта новых загрузок перед обычным чтением и сверкой файла."""
+
+        self.validate_url(url)
+
+        return self._record_path(url).is_file()
+
     def _cached_response(self, url: str) -> tuple[HttpResponseSnapshot, dict[str, Any]] | None:
         """Проверить связь URL, двух SHA-256, размера и канонического HTTP-свидетельства."""
 
@@ -308,7 +369,7 @@ class IoffeArchive:
         except (OSError, ValueError, TypeError, KeyError, RecursionError) as exception:
             raise IoffeError(f"Повреждён кеш: {cache_path}: {exception}") from exception
 
-    def _save(self, snapshot: HttpResponseSnapshot) -> dict[str, Any]:
+    def _save(self, snapshot: HttpResponseSnapshot, *, network_get: bool) -> dict[str, Any]:
         """Сохранить точный ответ; только явно допустимый статус становится кешем."""
 
         record = _snapshot_record(snapshot)
@@ -316,27 +377,41 @@ class IoffeArchive:
 
         _write_bytes(self._safe_path(self.output_dir, record["relative_path"]), snapshot.body, immutable=True)
         _write_bytes(self._safe_path(self.output_dir, record["response_metadata_path"]), metadata_bytes, immutable=True)
-        _write_bytes(self._record_path(snapshot.requested_url, "attempts"), _json_bytes(record))
+        attempt_path = self._record_path(snapshot.requested_url, "attempts")
+
+        if network_get and _is_pdf_login_redirect(snapshot):
+            record["wifi_portal_attempt"] = _next_portal_attempt(attempt_path, snapshot.requested_url)
+
+        _write_bytes(attempt_path, _json_bytes(record))
 
         if self._accepts(snapshot.requested_url, snapshot.status_code):
             _write_bytes(self._record_path(snapshot.requested_url), _json_bytes(record))
 
         return record
 
-    def _import_response(self, snapshot: HttpResponseSnapshot) -> HttpResponseSnapshot:
+    def _import_response(self, snapshot: HttpResponseSnapshot, *, network_get: bool = False) -> HttpResponseSnapshot:
         """Сохранить готовый снимок, когда вызывающий код уже удерживает блокировку."""
 
         _validate_snapshot(snapshot, snapshot.requested_url, self.validate_url)
 
         try:
-            record = self._save(snapshot)
+            record = self._save(snapshot, network_get=network_get)
 
         except OSError as exception:
             raise IoffeError(f"Не удалось сохранить ответ источника: {exception}") from exception
 
         if not self._accepts(snapshot.requested_url, snapshot.status_code):
             evidence_path = self.output_dir / record["response_metadata_path"]
-            raise IoffeError(f"HTTP {snapshot.status_code}; повторов и перенаправлений нет. Свидетельство: {evidence_path}")
+
+            if "wifi_portal_attempt" in record:
+                reason = f"HTTP 307 на страницу входа Wi-Fi МИФИ. Свидетельство: {evidence_path}"
+
+                if record["wifi_portal_attempt"] <= PORTAL_RETRY_LIMIT:
+                    raise IoffeTransientNetworkError(f"{reason}. Очередь может повторить запрос исходного PDF")
+
+                raise IoffeError(f"{reason}. Исчерпаны отложенные повторы; требуется проверить подключение")
+
+            raise IoffeHttpStatusError(snapshot, evidence_path)
 
         return snapshot
 
@@ -366,7 +441,7 @@ class IoffeArchive:
             snapshot = self.client.get_response(url)
             _validate_snapshot(snapshot, url, self.validate_url)
 
-            return self._import_response(snapshot)
+            return self._import_response(snapshot, network_get=True)
 
     def evidence(self, url: str) -> dict[str, Any]:
         """Получить проверенные пути и контрольные суммы последнего успешного ответа."""

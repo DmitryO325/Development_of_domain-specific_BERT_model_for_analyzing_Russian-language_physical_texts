@@ -18,6 +18,7 @@ from scripts.download_ioffe import (
     main,
 )
 from src.collect.ioffe_archive import write_json
+from src.collect.ioffe_collection import accepted_ioffe_statuses
 from src.collect.ioffe_http import IoffeError, IoffeTransientNetworkError
 from src.collect.continuous_collection import _attempt_result, _command
 
@@ -47,6 +48,7 @@ class IoffeDownloadCommandTests(unittest.TestCase):
         self.collector = self.collector_class.return_value
         self.client_class.return_value.request_count = 4
         self.collector.completed = 1
+        self.collector.new_records = 1
         self.collector.pdf_count = 1
         self.collector.metadata_only_count = 0
         self.collector.article_urls.return_value = ["https://journals.ioffe.ru/articles/10"]
@@ -58,7 +60,7 @@ class IoffeDownloadCommandTests(unittest.TestCase):
         self.client_class.assert_called_once_with(max_requests=20, timeout=30.0)
         self.archive_class.assert_called_once_with(
             DEFAULT_OUTPUT_DIR, DEFAULT_STATE_DIR, self.client_class.return_value,
-            allow_network=False,
+            allow_network=False, accepted_statuses=accepted_ioffe_statuses,
         )
         self.collector_class.assert_called_once_with(
             self.archive_class.return_value, DEFAULT_STATE_DIR, "https://journals.ioffe.ru",
@@ -87,6 +89,7 @@ class IoffeDownloadCommandTests(unittest.TestCase):
         self.client_class.assert_called_once_with(max_requests=0, timeout=45.0)
         self.archive_class.assert_called_once_with(
             Path("raw"), Path("state"), self.client_class.return_value, allow_network=True,
+            accepted_statuses=accepted_ioffe_statuses,
         )
         self.collector_class.assert_called_once_with(
             self.archive_class.return_value, Path("state"), "http://journals.ioffe.ru",
@@ -196,6 +199,7 @@ class IoffeDownloadCommandTests(unittest.TestCase):
         self.assertEqual(summary["status"], "complete")
         self.assertFalse(summary["retryable_error"])
         self.assertEqual(summary["cards_processed"], 1)
+        self.assertEqual(summary["new_records"], 1)
         self.assertEqual(summary["cards_with_pdf"], 1)
 
     def test_early_client_error_writes_zero_counters_and_named_summary(self) -> None:
@@ -215,6 +219,7 @@ class IoffeDownloadCommandTests(unittest.TestCase):
         self.assertFalse(summary["retryable_error"])
         self.assertEqual(summary["network_requests"], 0)
         self.assertEqual(summary["cards_processed"], 0)
+        self.assertEqual(summary["new_records"], 0)
 
     def test_only_typed_network_error_is_marked_for_retry(self) -> None:
         """Текст ошибки и даже обычный TimeoutError не подменяют транспортный тип."""
@@ -352,12 +357,18 @@ class IoffeRequestBudgetTests(unittest.TestCase):
         """Неконечный или неположительный тайм-аут не должен разрешать запуск архива."""
 
         with (
+            tempfile.TemporaryDirectory() as state_directory,
             patch("scripts.download_ioffe.IoffeArchive") as archive,
             patch("sys.stderr", new_callable=io.StringIO),
         ):
             for timeout in ("0", "-1", "nan", "inf"):
                 with self.subTest(timeout=timeout):
-                    self.assertEqual(main(["probe", "--timeout", timeout]), 1)
+                    result = main(["probe", "--timeout", timeout, "--state-dir", state_directory])
+
+                    self.assertEqual(result, 1)
+                    summary = json.loads((Path(state_directory) / "last_run.json").read_text(encoding="utf-8"))
+                    self.assertEqual(summary["status"], "error")
+                    self.assertEqual(summary["network_requests"], 0)
 
         archive.assert_not_called()
 

@@ -21,8 +21,9 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from src.collect.base import HttpResponseSnapshot  # noqa: E402
 from src.collect.ioffe import IOFFE_JOURNALS  # noqa: E402
 from src.collect.ioffe_archive import IoffeArchive, write_json  # noqa: E402
-from src.collect.ioffe_collection import IoffeCollector  # noqa: E402
+from src.collect.ioffe_collection import IoffeCollector, accepted_ioffe_statuses  # noqa: E402
 from src.collect.ioffe_http import IoffeClient, IoffeError, IoffeTransientNetworkError  # noqa: E402
+from src.collect.run_summary import write_run_summary  # noqa: E402
 
 DEFAULT_OUTPUT_DIR = PROJECT_ROOT / "data" / "raw" / "ioffe"
 DEFAULT_STATE_DIR = PROJECT_ROOT / "manifests" / "imports" / "ioffe"
@@ -130,7 +131,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         client = BudgetedIoffeClient(max_requests=arguments.max_requests, timeout=arguments.timeout)
         archive = IoffeArchive(arguments.output_dir, arguments.state_dir, client,
-                               allow_network=arguments.allow_network)
+                               allow_network=arguments.allow_network,
+                               accepted_statuses=accepted_ioffe_statuses)
         collector = IoffeCollector(archive, arguments.state_dir, arguments.origin)
         collector.prepare()
 
@@ -157,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
             elif arguments.command == "journal" and arguments.max_issues:
                 status = "issue_limit"
 
-        print(f"Готово: карточек {collector.completed}, с PDF {collector.pdf_count}, "
+        print(f"Готово: карточек {collector.completed}, новых {collector.new_records}, с PDF {collector.pdf_count}, "
               f"без ссылки PDF {collector.metadata_only_count}; сетевых запросов {client.request_count}.")
 
     except RequestBudgetReached:
@@ -194,24 +196,12 @@ def main(argv: list[str] | None = None) -> int:
         "retryable_error": retryable_error,
         "network_requests": client.request_count if client is not None else 0,
         "cards_processed": collector.completed if collector is not None else 0,
+        "new_records": collector.new_records if collector is not None else 0,
         "cards_with_pdf": collector.pdf_count if collector is not None else 0,
         "cards_without_pdf": collector.metadata_only_count if collector is not None else 0,
     }
-    summary_paths = [arguments.state_dir / "last_run.json"]
-
-    if arguments.summary_path is not None and arguments.summary_path not in summary_paths:
-        summary_paths.append(arguments.summary_path)
-
-    for summary_path in summary_paths:
-        try:
-            write_json(summary_path, summary)
-
-        except (OSError, IoffeError, ValueError, TypeError) as exception:
-            print(f"Не удалось сохранить итог запуска: {exception}", file=sys.stderr)
-            exit_code = 1
-            summary["status"] = "error"
-            summary["error"] = f"Не удалось сохранить итог запуска: {exception}"
-            summary["retryable_error"] = False
+    if not write_run_summary(arguments.state_dir, summary, arguments.summary_path, write_record=write_json):
+        return 1
 
     return exit_code
 

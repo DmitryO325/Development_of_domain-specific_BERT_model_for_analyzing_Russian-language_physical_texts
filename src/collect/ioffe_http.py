@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import fcntl
 import http.client
 import json
@@ -106,6 +107,8 @@ class _RejectRedirect(urllib.request.HTTPRedirectHandler):
 
 class IoffeClient:
     """Обращаться к одному сайту без повторов, авторизации и скрытых переходов."""
+
+    accept = "text/html, application/pdf, text/plain;q=0.9"
 
     def __init__(
         self,
@@ -230,7 +233,11 @@ class IoffeClient:
             if (
                 not isinstance(exception, urllib.error.HTTPError) and
                 (self._response_status_code is None or self._response_status_code < 300) and
-                isinstance(reason, transient_types)
+                (
+                    isinstance(reason, transient_types) or
+                    # После смены сети исходящий адрес может временно стать недоступен.
+                    isinstance(reason, OSError) and reason.errno == errno.EADDRNOTAVAIL
+                )
             ):
                 raise IoffeTransientNetworkError(
                     f"Временный сетевой сбой при получении {url}: {exception}. Автоматического повтора нет."
@@ -249,7 +256,7 @@ class IoffeClient:
         # get_response заранее проверяет точный сервер, порт и публичный путь.
         request = urllib.request.Request(
             url,
-            headers={"User-Agent": USER_AGENT, "Accept": "text/html, application/pdf, text/plain;q=0.9"},
+            headers={"User-Agent": USER_AGENT, "Accept": self.accept},
         )
 
         return self._response_snapshot(request)

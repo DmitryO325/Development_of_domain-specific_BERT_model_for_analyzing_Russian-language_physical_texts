@@ -7,6 +7,7 @@ import json
 import tempfile
 import unittest
 
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -14,7 +15,7 @@ import pymupdf
 
 from src.collect.base import HttpResponseSnapshot
 from src.collect.ioffe_archive import IoffeArchive
-from src.collect.ioffe_collection import IoffeCollector
+from src.collect.ioffe_collection import IoffeCollector, accepted_ioffe_statuses
 from src.collect.ioffe_http import IoffeClient, IoffeError
 
 ORIGIN = "https://journals.ioffe.ru"
@@ -75,6 +76,7 @@ class IoffeCollectorTests(unittest.TestCase):
         self.client.get_response.side_effect = self.responses.__getitem__
         self.archive = IoffeArchive(
             self.root / "raw", self.root / "state", self.client, allow_network=True,
+            accepted_statuses=accepted_ioffe_statuses,
         )
         self.collector = IoffeCollector(self.archive, self.root / "state", ORIGIN)
         stdout_patch = patch("sys.stdout", new_callable=io.StringIO)
@@ -130,6 +132,119 @@ class IoffeCollectorTests(unittest.TestCase):
 
         self.assertEqual(self.client.get_response.call_count, 1)
         self.assertEqual(self.collector.completed, 0)
+
+    def test_missing_robots_preserves_response_and_supports_offline_resume(self) -> None:
+        """Отсутствие robots.txt сохраняется как HTTP-свидетельство и проверяется без сети."""
+
+        self._card()
+        robots_url = f"{ORIGIN}/robots.txt"
+
+        for status_code in (404, 410):
+            with self.subTest(status_code=status_code):
+                snapshot = replace(
+                    _snapshot(robots_url, b"<html>Not found</html>", "text/html; charset=iso-8859-1"),
+                    status_code=status_code,
+                )
+                self.responses[robots_url] = snapshot
+                self.collector.prepare()
+                self.collector.collect_article(f"{ORIGIN}/articles/10")
+                cached = self.archive.get_response(robots_url)
+                self.assertEqual(cached.canonical_metadata(), snapshot.canonical_metadata())
+                self.assertEqual(cached.body, snapshot.body)
+                evidence = self.archive.evidence_for(snapshot)
+                self.assertEqual((self.root / "raw" / evidence["relative_path"]).read_bytes(), snapshot.body)
+                metadata = json.loads((self.root / "raw" / evidence["response_metadata_path"]).read_text())
+                self.assertEqual(metadata["status_code"], status_code)
+
+                offline_archive = IoffeArchive(
+                    self.root / "raw", self.root / "state", self.client,
+                    accepted_statuses=accepted_ioffe_statuses,
+                )
+                offline = IoffeCollector(offline_archive, self.root / "state", ORIGIN)
+                self.client.get_response.reset_mock()
+                offline.prepare()
+                record = offline.collect_article(f"{ORIGIN}/articles/10")
+                self.assertEqual(record["status"], "metadata_only")
+                self.client.get_response.assert_not_called()
+                self.client.set_minimum_delay.assert_not_called()
+
+    def test_unavailable_robots_does_not_leave_previous_permission(self) -> None:
+        """Отказ или сбой robots.txt отменяет прежние правила до следующей успешной проверки."""
+
+        robots_url = f"{ORIGIN}/robots.txt"
+
+        for status_code in (301, 307, 401, 403, 429, 500, 503):
+            with self.subTest(status_code=status_code):
+                self._response("/robots.txt", "User-agent: *\nDisallow:\n", "text/plain")
+                self.collector.prepare()
+                self.responses[robots_url] = replace(self.responses[robots_url], status_code=status_code)
+
+                with self.assertRaisesRegex(IoffeError, f"HTTP {status_code}"):
+                    self.collector.prepare()
+
+                self.assertIsNone(self.collector.robots)
+                self.client.get_response.reset_mock()
+
+                with self.assertRaisesRegex(IoffeError, "необходимо проверить robots.txt"):
+                    self.collector.collect_article(f"{ORIGIN}/articles/10")
+
+                self.client.get_response.assert_not_called()
+
+    def test_missing_robots_is_refreshed_before_network_resume(self) -> None:
+        """Новый сетевой запуск замечает запрет, появившийся после ответа 404."""
+
+        robots_url = f"{ORIGIN}/robots.txt"
+        self.responses[robots_url] = replace(self.responses[robots_url], status_code=404)
+        self.collector.prepare()
+        self._response("/robots.txt", "User-agent: *\nDisallow: /articles/\n", "text/plain")
+        self.client.get_response.reset_mock()
+        self.collector.prepare()
+
+        with self.assertRaisesRegex(IoffeError, "запрещён"):
+            self.collector.collect_article(f"{ORIGIN}/articles/10")
+
+        self.client.get_response.assert_called_once_with(robots_url)
+
+    def test_missing_robots_keeps_minute_before_first_article_request(self) -> None:
+        """Ответ 404 не отменяет общий минутный интервал перед запросом карточки."""
+
+        self._card()
+        robots_url = f"{ORIGIN}/robots.txt"
+        self.responses[robots_url] = replace(self.responses[robots_url], status_code=404)
+        clock = _Clock()
+        client = IoffeClient(self.root / "rate")
+        archive = IoffeArchive(
+            self.root / "raw", self.root / "state", client, allow_network=True,
+            accepted_statuses=accepted_ioffe_statuses,
+        )
+        collector = IoffeCollector(archive, self.root / "state", ORIGIN)
+
+        with (
+            patch("src.collect.ioffe_http.time.time", side_effect=clock.time),
+            patch("src.collect.ioffe_http.time.monotonic", side_effect=clock.time),
+            patch("src.collect.ioffe_http.time.sleep", side_effect=clock.sleep),
+            patch.object(IoffeClient, "_request_once", side_effect=self.responses.__getitem__) as request,
+        ):
+            collector.prepare()
+            self.assertEqual(clock.now, 1000)
+            collector.collect_article(f"{ORIGIN}/articles/10")
+
+        self.assertEqual(clock.now, 1060)
+        self.assertEqual(request.call_count, 2)
+
+    def test_missing_article_or_pdf_is_not_accepted_as_absent_robots(self) -> None:
+        """Исключение для robots.txt не распространяется на ошибку карточки или PDF."""
+
+        self.collector.prepare()
+
+        for path in ("/articles/10", "/articles/viewPDF/10", "/issues/100", "/journals/1"):
+            for status_code in (404, 410):
+                with self.subTest(path=path, status_code=status_code):
+                    url = f"{ORIGIN}{path}"
+                    self.responses[url] = replace(_snapshot(url, b"missing", "text/plain"), status_code=status_code)
+
+                    with self.assertRaisesRegex(IoffeError, f"HTTP {status_code}"):
+                        self.collector._get(url)
 
     def test_html_and_unsupported_robots_rules_fail_closed(self) -> None:
         """HTML и неподдерживаемые маски нельзя трактовать как разрешение обхода."""
@@ -221,6 +336,7 @@ class IoffeCollectorTests(unittest.TestCase):
         self.assertEqual(record["training_eligibility"], "not_assessed")
         self.assertFalse(record["registered"])
         self.assertNotIn("pdf_response", record)
+        self.assertEqual(self.collector.new_records, 1)
         self.assertEqual((self.collector.completed, self.collector.metadata_only_count), (1, 1))
         self.assertEqual(json.loads((self.root / "state/articles/10.json").read_text()), record)
 
@@ -237,8 +353,25 @@ class IoffeCollectorTests(unittest.TestCase):
         self.assertEqual(record["training_eligibility"], "not_assessed")
         self.assertFalse(record["registered"])
         self.assertEqual((self.collector.completed, self.collector.pdf_count), (1, 1))
+        self.assertEqual(self.collector.new_records, 1)
         pdf_path = self.root / "raw" / record["pdf_response"]["relative_path"]
         self.assertEqual(pdf_path.read_bytes(), self.responses[f"{ORIGIN}/articles/viewPDF/10"].body)
+
+    def test_repeated_card_counts_as_new_only_once_across_runs(self) -> None:
+        """Повторный обход учитывает прочитанную карточку только в общем счётчике."""
+
+        self._card()
+        self.collector.prepare()
+        url = f"{ORIGIN}/articles/10"
+        self.collector.collect_article(url)
+        self.collector.collect_article(url)
+
+        resumed = IoffeCollector(self.archive, self.root / "state", ORIGIN)
+        resumed.prepare()
+        resumed.collect_article(url)
+
+        self.assertEqual((self.collector.completed, self.collector.new_records), (2, 1))
+        self.assertEqual((resumed.completed, resumed.new_records), (1, 0))
 
     def test_invalid_pdf_never_marks_article_completed(self) -> None:
         """Неверный MIME, HTML и обломок PDF не должны попадать в готовые статьи."""
@@ -258,6 +391,7 @@ class IoffeCollectorTests(unittest.TestCase):
 
                 self.assertFalse((self.root / "state/articles/10.json").exists())
                 self.assertEqual(self.collector.completed, 0)
+                self.assertEqual(self.collector.new_records, 0)
 
     def test_non_html_card_is_rejected(self) -> None:
         """JSON по адресу карточки не должен разбираться как HTML."""

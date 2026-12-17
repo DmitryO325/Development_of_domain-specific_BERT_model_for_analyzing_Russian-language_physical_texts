@@ -12,11 +12,16 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import MagicMock
 
+from src.collect import jetp_letters
 from src.collect.base import HttpResponseSnapshot
-from src.collect.ioffe_archive import IoffeArchive, write_json
-from src.collect.ioffe_http import IoffeError
+from src.collect.ioffe_archive import IoffeArchive, IoffeHttpStatusError, write_json
+from src.collect.ioffe_http import IoffeError, IoffeTransientNetworkError
+from src.collect.journal_sources import JournalSource
 
 URL = "https://journals.ioffe.ru/articles/51681"
+IOFFE_PDF = "http://journals.ioffe.ru/articles/viewPDF/38054"
+LETTERS_PDF = "http://jetpletters.ru/ps/310/article_4930.pdf"
+LOGIN_URL = "https://wifi.mephi.ru/?session_id=" + "a" * 26
 
 
 class IoffeArchiveTests(unittest.TestCase):
@@ -218,6 +223,112 @@ class IoffeArchiveTests(unittest.TestCase):
 
         self.assertFalse(self.output_dir.exists())
         self.assertFalse(self._cache_path().exists())
+
+    def _login_redirect(self, url: str) -> HttpResponseSnapshot:
+        """Собрать пустой ответ сети на запрос исходного PDF."""
+
+        return replace(
+            self.snapshot, requested_url=url, final_url=url, status_code=307,
+            headers=(("location", LOGIN_URL), ("content-length", "0")), body=b"",
+        )
+
+    def test_pdf_login_retries_survive_restart_and_stop_after_three_retries(self) -> None:
+        """Оба источника сохраняют свидетельства и исчерпывают повторы после перезапуска."""
+
+        sources = ((IOFFE_PDF, self.archive.validate_url), (LETTERS_PDF, JournalSource(jetp_letters).validate_url))
+
+        for url, validate_url in sources:
+            with self.subTest(url=url):
+                snapshot = self._login_redirect(url)
+                self.client.get_response.return_value = snapshot
+                digest = hashlib.sha256(url.encode()).hexdigest()
+
+                for attempt in range(1, 5):
+                    archive = IoffeArchive(
+                        self.output_dir, self.state_dir, self.client, allow_network=True, validate_url=validate_url,
+                    )
+
+                    with self.assertRaises(IoffeError) as caught:
+                        archive.get_response(url)
+
+                    self.assertEqual(isinstance(caught.exception, IoffeTransientNetworkError), attempt <= 3)
+                    record = json.loads((self.state_dir / "attempts" / f"{digest}.json").read_bytes())
+                    self.assertEqual(record["wifi_portal_attempt"], attempt)
+                    self.assertEqual((self.output_dir / record["response_metadata_path"]).read_bytes(),
+                                     snapshot.canonical_metadata())
+                    self.assertFalse((self.state_dir / "cache" / f"{digest}.json").exists())
+
+                self.assertEqual([call.args for call in self.client.get_response.call_args_list], [(url,)] * 4)
+                self.client.get_response.reset_mock()
+
+    def test_only_confirmed_pdf_login_redirect_is_retryable(self) -> None:
+        """Другие статусы, адреса, тела и повторные заголовки остаются постоянными ошибками."""
+
+        snapshot = self._login_redirect(IOFFE_PDF)
+        other_url = "http://journals.ioffe.ru/articles/38054"
+        failures = [
+            replace(snapshot, status_code=302), replace(snapshot, status_code=403), replace(snapshot, status_code=429),
+            replace(snapshot, requested_url=other_url, final_url=other_url),
+            replace(snapshot, body=b"redirect", headers=(("location", LOGIN_URL),)),
+            replace(snapshot, headers=(("location", LOGIN_URL), ("location", LOGIN_URL))),
+        ]
+        failures.extend(replace(snapshot, headers=(("location", location),)) for location in (
+            LOGIN_URL.replace("https:", "http:"), LOGIN_URL.replace("wifi.mephi.ru", "wifi.mephi.ru.example"),
+            LOGIN_URL.replace("/?", "/login?"), LOGIN_URL + "&next=other", LOGIN_URL + "#top",
+            LOGIN_URL.replace("wifi.mephi.ru", "wifi.mephi.ru@elsewhere.example"),
+        ))
+
+        for failure in failures:
+            with self.subTest(status=failure.status_code, headers=failure.headers, url=failure.requested_url):
+                self.client.get_response.return_value = failure
+
+                with self.assertRaises(IoffeHttpStatusError) as caught:
+                    self.archive.get_response(failure.requested_url)
+
+                self.assertEqual(caught.exception.status_code, failure.status_code)
+                self.assertNotIsInstance(caught.exception, IoffeTransientNetworkError)
+
+        with self.assertRaises(IoffeHttpStatusError) as caught_import:
+            self.archive.import_response(snapshot)
+
+        self.assertEqual(caught_import.exception.status_code, 307)
+        self.assertNotIsInstance(caught_import.exception, IoffeTransientNetworkError)
+
+    def test_new_pdf_response_resets_portal_counter(self) -> None:
+        """После другого HTTP-ответа или успешного восстановления начинается новая серия."""
+
+        redirect = self._login_redirect(IOFFE_PDF)
+        digest = hashlib.sha256(IOFFE_PDF.encode()).hexdigest()
+        attempt_path = self.state_dir / "attempts" / f"{digest}.json"
+
+        for status in (403, 200):
+            with self.subTest(status=status):
+                self.client.get_response.return_value = redirect
+
+                with self.assertRaises(IoffeTransientNetworkError):
+                    self.archive.get_response(IOFFE_PDF, refresh=True)
+
+                self.assertEqual(json.loads(attempt_path.read_bytes())["wifi_portal_attempt"], 1)
+                self.client.get_response.return_value = replace(redirect, status_code=status, headers=())
+
+                if status == 200:
+                    self.assertEqual(self.archive.get_response(IOFFE_PDF, refresh=True).status_code, 200)
+
+                else:
+                    with self.assertRaises(IoffeHttpStatusError) as caught:
+                        self.archive.get_response(IOFFE_PDF, refresh=True)
+
+                    self.assertEqual(caught.exception.status_code, status)
+                    self.assertNotIsInstance(caught.exception, IoffeTransientNetworkError)
+
+                self.assertNotIn("wifi_portal_attempt", json.loads(attempt_path.read_bytes()))
+
+        self.client.get_response.return_value = redirect
+
+        with self.assertRaises(IoffeTransientNetworkError):
+            self.archive.get_response(IOFFE_PDF, refresh=True)
+
+        self.assertEqual(json.loads(attempt_path.read_bytes())["wifi_portal_attempt"], 1)
 
     def test_corrupt_body_and_metadata_stop_without_network(self) -> None:
         """Нарушение SHA-256 не запускает незаметную повторную загрузку."""
