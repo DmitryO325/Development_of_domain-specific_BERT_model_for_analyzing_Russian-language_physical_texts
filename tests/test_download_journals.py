@@ -270,11 +270,12 @@ class DownloadJournalsTests(unittest.TestCase):
                     command = _command(task, queue, summary_path, 60.0)
                     self.collector.crawl.side_effect = failure
                     exit_code = main(command[4:])
-                    status, error = _attempt_result(task, queue, summary_path, exit_code)
+                    status, error, new_records = _attempt_result(task, queue, summary_path, exit_code)
 
                     self.assertEqual(exit_code, expected_code)
                     self.assertEqual(status, expected_status, error)
                     summary = json.loads(summary_path.read_text(encoding="utf-8"))
+                    self.assertEqual(new_records, summary["new_records"])
                     self.assertIsNone(summary["start_url"])
                     self.assertIs(type(summary["max_articles"]), int)
                     self.assertEqual(summary["max_articles"], 0)
@@ -295,7 +296,7 @@ class DownloadJournalsTests(unittest.TestCase):
 
         self.assertEqual(_attempt_result(task, queue, summary_path, exit_code)[0], "complete_with_deferred")
         task["last_run_id"] = "another-run"
-        status, error = _attempt_result(task, queue, summary_path, exit_code)
+        status, error, _ = _attempt_result(task, queue, summary_path, exit_code)
         self.assertEqual(status, "blocked")
         self.assertIn("run_id", str(error))
 

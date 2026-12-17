@@ -152,9 +152,9 @@ def _read_summary(path: Path) -> dict[str, Any]:
 
 def _attempt_result(
     task: dict[str, Any], queue: dict[str, Any], summary_path: Path, return_code: int | None,
-) -> tuple[str, str | None]:
+) -> tuple[str, str | None, int]:
     """
-    Сверить итог с запуском; повторять только явно обозначенный сетевой сбой.
+    Вернуть статус, причину и число новых карточек подтверждённой попытки.
 
     При восстановлении под общей блокировкой код завершения прежнего процесса
     неизвестен: None разрешает проверить только сохранённый итог, не выдумывая код.
@@ -187,6 +187,12 @@ def _attempt_result(
             if type(summary.get(key)) is not int or summary[key] < 0:
                 raise ValueError(f"Некорректный счётчик {key} в итоге попытки")
 
+        # Старые сборщики сообщали только число обработанных карточек, включая кеш.
+        new_records = summary.get("new_records", 0)
+
+        if type(new_records) is not int or not 0 <= new_records <= summary["cards_processed"]:
+            raise ValueError("Некорректный счётчик new_records в итоге попытки")
+
         status = summary.get("status")
         error = summary.get("error")
 
@@ -197,21 +203,23 @@ def _attempt_result(
             if error is not None or summary["retryable_error"]:
                 raise ValueError("Итог одновременно объявляет завершение и ошибку")
 
-            return status, None if status == "complete" else "Есть отложенные публикации; подробности в итоге попытки"
+            reason = None if status == "complete" else "Есть отложенные публикации; подробности в итоге попытки"
+
+            return status, reason, new_records
 
         if return_code in (None, 130) and status == "interrupted":
             if error is not None or summary["retryable_error"]:
                 raise ValueError("Итог одновременно объявляет прерывание и ошибку")
 
-            return "interrupted", "Сборщик остановлен; сохранённые ответы остаются в кеше"
+            return "interrupted", "Сборщик остановлен; сохранённые ответы остаются в кеше", new_records
 
         if return_code in (None, 1) and status == "error" and isinstance(error, str) and error.strip():
-            return "retry_wait" if summary["retryable_error"] else "blocked", error
+            return "retry_wait" if summary["retryable_error"] else "blocked", error, new_records
 
         raise ValueError(f"Несогласованный результат сборщика: код {return_code}, статус {status!r}")
 
     except (OSError, ValueError, TypeError, RecursionError) as exception:
-        return "blocked", f"Нельзя подтвердить результат попытки: {exception}"
+        return "blocked", f"Нельзя подтвердить результат попытки: {exception}", 0
 
 
 def _stop_child(process: subprocess.Popen[bytes]) -> None:
@@ -327,24 +335,26 @@ class _QueueRunner:
         try:
             command = _command(task, self.queue, summary_path, self.timeout_seconds)
             return_code = _run_child(command, self.project_root, log_path, self.lock_descriptor, self.stop)
-            status, error = _attempt_result(task, self.queue, summary_path, return_code)
+            status, error, new_records = _attempt_result(task, self.queue, summary_path, return_code)
 
         except OSError as exception:
             status, error = "blocked", f"Не удалось запустить сборщик или записать журнал: {exception}"
+            new_records = 0
 
         if status == "interrupted":
             self.stop.set()
 
         # Сигнал очереди не отменяет уже подтверждённый успех или запрет дочернего сборщика.
-        self._save_result(task, status, error)
+        self._save_result(task, status, error, new_records)
 
-    def _save_result(self, task: dict[str, Any], status: str, error: str | None) -> None:
-        """Сохранить результат и назначить возрастающую паузу только разрешённому повтору."""
+    def _save_result(self, task: dict[str, Any], status: str, error: str | None, new_records: int) -> None:
+        """Увеличивать паузу при временных сбоях, пока не сохранена новая карточка."""
 
-        consecutive_errors = task["consecutive_errors"] + 1 if status == "retry_wait" else 0
+        consecutive_errors = 0
         retry_at = None
 
         if status == "retry_wait":
+            consecutive_errors = 1 if new_records else task["consecutive_errors"] + 1
             delay = _retry_delay(consecutive_errors, self.retry_base_seconds, self.retry_max_seconds)
             retry_at = time.time() + delay
             print(f"{task['task_id']}: временный сетевой сбой; повтор через {delay:g} с", flush=True)
@@ -364,9 +374,10 @@ class _QueueRunner:
 
         if task["last_run_id"] is None or summary_relative is None:
             status, error = "blocked", "Нельзя восстановить попытку: отсутствует идентификатор запуска или путь итога"
+            new_records = 0
 
         else:
-            status, error = _attempt_result(
+            status, error, new_records = _attempt_result(
                 task, self.queue, self.queue_path.parent / summary_relative, return_code=None,
             )
 
@@ -376,7 +387,7 @@ class _QueueRunner:
         # Даже намерение до Popen без итога нельзя отличить от потери файлов после запрета HTTP.
         # Отсутствующий или повреждённый итог остаётся blocked, а не разрешает новый запрос.
         print(f"{task['task_id']}: восстановление по сохранённому итогу; код завершения неизвестен", flush=True)
-        self._save_result(task, status, error)
+        self._save_result(task, status, error, new_records)
 
     def _source(self, source_id: str) -> None:
         """Обходить задания одного сайта последовательно, останавливаясь на неподтверждённой ошибке."""

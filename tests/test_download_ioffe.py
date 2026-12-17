@@ -308,7 +308,7 @@ class IoffeDownloadCommandTests(unittest.TestCase):
                             command = _command(task, queue, summary_path, 60.0)
                             self.collector.prepare.side_effect = failure
                             exit_code = main(command[4:])
-                            status, error = _attempt_result(task, queue, summary_path, exit_code)
+                            status, error, _ = _attempt_result(task, queue, summary_path, exit_code)
 
                             self.assertEqual(exit_code, expected_code)
                             self.assertEqual(status, expected_status, error)

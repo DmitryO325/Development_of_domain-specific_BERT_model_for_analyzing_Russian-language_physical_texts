@@ -199,7 +199,7 @@ class ContinuousCollectionTests(unittest.TestCase):
             with self.subTest(source=source_id):
                 task = self._task(source_id)
                 self._write_summary(_summary(task, self.queue))
-                self.assertEqual(_attempt_result(task, self.queue, self.summary_path, 0), ("complete", None))
+                self.assertEqual(_attempt_result(task, self.queue, self.summary_path, 0), ("complete", None, 0))
 
     def test_summary_only_recovery_validates_every_source_without_inventing_exit_code(self) -> None:
         """После потери родителя итог подтверждается без подстановки фиктивного кода процесса."""
@@ -208,7 +208,7 @@ class ContinuousCollectionTests(unittest.TestCase):
             with self.subTest(source=source_id):
                 task = self._task(source_id)
                 self._write_summary(_summary(task, self.queue))
-                self.assertEqual(_attempt_result(task, self.queue, self.summary_path, None), ("complete", None))
+                self.assertEqual(_attempt_result(task, self.queue, self.summary_path, None), ("complete", None, 0))
 
     def test_deferred_success_is_not_plain_complete(self) -> None:
         """Завершение с пропущенными публикациями остаётся отдельным результатом."""
@@ -217,7 +217,7 @@ class ContinuousCollectionTests(unittest.TestCase):
         summary = _summary(task, self.queue)
         summary["status"] = "complete_with_deferred"
         self._write_summary(summary)
-        status, reason = _attempt_result(task, self.queue, self.summary_path, 0)
+        status, reason, _ = _attempt_result(task, self.queue, self.summary_path, 0)
         self.assertEqual(status, "complete_with_deferred")
         self.assertIn("отложенные", reason or "")
 
@@ -232,7 +232,7 @@ class ContinuousCollectionTests(unittest.TestCase):
                 summary.update(status="error", error="Ошибка соединения", retryable_error=retryable)
                 self._write_summary(summary)
                 expected = "retry_wait" if retryable else "blocked"
-                self.assertEqual(_attempt_result(task, self.queue, self.summary_path, 1), (expected, "Ошибка соединения"))
+                self.assertEqual(_attempt_result(task, self.queue, self.summary_path, 1), (expected, "Ошибка соединения", 0))
 
     def test_wrong_scope_or_stale_run_cannot_confirm_attempt(self) -> None:
         """Чужой запуск, пределы обхода и изменение режима Quantum отклоняются."""
@@ -250,7 +250,7 @@ class ContinuousCollectionTests(unittest.TestCase):
             with self.subTest(field=field, value=value):
                 summary = {**original, field: value}
                 self._write_summary(summary)
-                status, reason = _attempt_result(task, self.queue, self.summary_path, 0)
+                status, reason, _ = _attempt_result(task, self.queue, self.summary_path, 0)
                 self.assertEqual(status, "blocked")
                 self.assertIn(field, reason or "")
 
@@ -304,6 +304,38 @@ class ContinuousCollectionTests(unittest.TestCase):
         del summary["retryable_error"]
         self._write_summary(summary)
         self.assertEqual(_attempt_result(task, self.queue, self.summary_path, 0)[0], "blocked")
+
+    def test_invalid_new_record_count_blocks_a_retry(self) -> None:
+        """Некорректное число новых карточек не подтверждает попытку ни при запуске, ни при восстановлении."""
+
+        task = self._task("jetp")
+        summary = _summary(task, self.queue)
+        summary.update(status="error", error="Тайм-аут", retryable_error=True, cards_processed=77)
+
+        for value in (True, -1, 0.5, "17", None, 78):
+            with self.subTest(value=value):
+                self._write_summary({**summary, "new_records": value})
+
+                for return_code in (1, None):
+                    status, reason, new_records = _attempt_result(task, self.queue, self.summary_path, return_code)
+                    self.assertEqual((status, new_records), ("blocked", 0))
+                    self.assertIn("new_records", reason or "")
+
+    def test_new_records_do_not_enable_retries_after_http_refusal(self) -> None:
+        """Записанные перед отказом карточки не разрешают повтор остановившего сбор HTTP-ответа."""
+
+        task = self._task("jetp")
+        summary = _summary(task, self.queue)
+        summary.update(status="error", retryable_error=False, new_records=17, cards_processed=77)
+
+        for code in (307, 403, 429):
+            with self.subTest(code=code):
+                error = f"HTTP {code}"
+                self._write_summary({**summary, "error": error})
+
+                for return_code in (1, None):
+                    self.assertEqual(_attempt_result(task, self.queue, self.summary_path, return_code),
+                                     ("blocked", error, 17))
 
     def test_interrupted_summary_cannot_hide_an_error_or_retry_flag(self) -> None:
         """Прерывание с противоречивой ошибкой блокирует и обычный запуск, и восстановление."""
@@ -525,14 +557,18 @@ class ContinuousCollectionTests(unittest.TestCase):
                 self.assertEqual(saved_queue["tasks"][0]["status"], "blocked")
                 self.assertEqual(saved_queue["tasks"][0]["last_error"], "HTTP 403")
 
-    def test_recovery_retry_backoff_is_saved_once_without_resetting_error_count(self) -> None:
-        """Восстановленный сетевой сбой увеличивает паузу, повторное чтение её не переносит."""
+    def test_recovery_retry_backoff_accounts_for_new_records_only_once(self) -> None:
+        """Восстановить паузу по фактически новым карточкам и не переносить её при повторном чтении."""
 
-        for previous_errors, expected_delay in ((0, 60.0), (2, 240.0), (100, 1800.0)):
-            with self.subTest(previous_errors=previous_errors):
+        cases = ((0, {}, 1, 60.0), (2, {}, 3, 240.0), (100, {"new_records": 0}, 101, 1800.0),
+                 (100, {"new_records": 17}, 1, 60.0))
+
+        for previous_errors, counters, expected_errors, expected_delay in cases:
+            with self.subTest(previous_errors=previous_errors, counters=counters):
                 runner = self._runner()
                 task = self._unfinished_attempt(runner, summary_changes={
                     "status": "error", "error": "Временный сбой DNS", "retryable_error": True,
+                    "cards_processed": 77, **counters,
                 })
                 task["consecutive_errors"] = previous_errors
 
@@ -543,7 +579,7 @@ class ContinuousCollectionTests(unittest.TestCase):
                 saved_queue = load_queue(self.queue_path)
                 saved_task = saved_queue["tasks"][0]
                 self.assertEqual(saved_task["status"], "retry_wait")
-                self.assertEqual(saved_task["consecutive_errors"], previous_errors + 1)
+                self.assertEqual(saved_task["consecutive_errors"], expected_errors)
                 self.assertEqual(saved_task["next_retry_at"], 1000.0 + expected_delay)
                 self.assertEqual(saved_task["attempts"], 2)
 
@@ -691,10 +727,11 @@ class ContinuousCollectionTests(unittest.TestCase):
         tasks = [task for task in load_queue(self.queue_path)["tasks"] if task["source_id"] == "ioffe"]
         self.assertEqual([task["status"] for task in tasks], ["blocked", "pending", "pending", "pending", "pending"])
 
-    def test_transient_failure_retries_after_backoff_then_completes(self) -> None:
-        """Временные сбои сохраняют попытки, увеличивают паузу и не мешают последующему успеху."""
+    def test_new_records_reset_backoff_and_cached_cards_allow_it_to_grow_again(self) -> None:
+        """После новой карточки пауза снова минутная, а повторный обход кеша увеличивает её."""
 
         runner = self._runner()
+        runner.queue["tasks"][0]["consecutive_errors"] = 7
         clock = _FakeClock()
         runner.stop = _AdvancingEvent(clock)
         observed_run_ids: list[str] = []
@@ -712,7 +749,8 @@ class ContinuousCollectionTests(unittest.TestCase):
                 return self._success_child(command, project_root, log_path, lock_descriptor, stop)
 
             summary = _summary(task, runner.queue)
-            summary.update(status="error", error="Временный сбой DNS", retryable_error=True)
+            summary.update(status="error", error="Временный сбой DNS", retryable_error=True,
+                           cards_processed=77, new_records=17 if len(observed_run_ids) == 1 else 0)
             Path(command[command.index("--summary-path") + 1]).write_text(json.dumps(summary), encoding="utf-8")
 
             return 1
