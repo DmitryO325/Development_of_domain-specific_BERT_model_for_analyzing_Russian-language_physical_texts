@@ -19,6 +19,7 @@ from src.collect.jinr_api import (
     DEFAULT_API_URL,
     JinrApiClient,
     JinrApiError,
+    JinrNotFoundError,
     _RejectRedirect,
 )
 
@@ -224,6 +225,18 @@ class JinrApiClientTests(unittest.TestCase):
                 JinrApiClient(self.state_dir).get_response(DEFAULT_API_URL)
 
                 self.assertEqual(self.clock.time(), failure_finished_at + 60.0)
+
+    def test_direct_404_keeps_requested_url(self) -> None:
+        """Связать HTTP 404 с точным адресом ресурса и сохранить время проверки."""
+
+        self.opener.open.side_effect = self._http_error(404)
+
+        with self.assertRaises(JinrNotFoundError) as captured:
+            JinrApiClient(self.state_dir).get_response(DEFAULT_API_URL)
+
+        self.assertEqual(captured.exception.url, DEFAULT_API_URL)
+        self.assertTrue(captured.exception.checked_at)
+        self.opener.open.assert_called_once()
 
     def test_preprint_retry_after_is_respected_by_next_api_instance(self) -> None:
         """Retry-After архива препринтов сохраняется и действует на API после перезапуска."""

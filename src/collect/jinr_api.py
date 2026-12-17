@@ -30,6 +30,17 @@ class JinrApiError(RuntimeError):
     """Ошибка запроса или локального контроля частоты обращений к ОИЯИ."""
 
 
+class JinrNotFoundError(JinrApiError):
+    """Сохранить адрес и время ответа HTTP 404 без перенаправления."""
+
+    def __init__(self, url: str) -> None:
+        """Привязать отсутствующий ресурс к единственному выполненному запросу."""
+
+        super().__init__(f"Запрос {url} остановлен: HTTP 404. Автоматического повтора нет.")
+        self.url = url
+        self.checked_at = datetime.now(timezone.utc).isoformat()
+
+
 class _RejectRedirect(urllib.request.HTTPRedirectHandler):
     """Запретить скрытый дополнительный запрос при перенаправлении сервера."""
 
@@ -208,6 +219,10 @@ class JinrApiClient:
                 )
 
             exception.close()
+
+            if status_code == 404 and exception.geturl() == url:
+                raise JinrNotFoundError(url) from exception
+
             message = f"Запрос {url} остановлен: HTTP {status_code}. Автоматического повтора нет."
 
             if 300 <= status_code < 400:

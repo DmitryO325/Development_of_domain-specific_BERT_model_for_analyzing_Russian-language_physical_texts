@@ -10,6 +10,7 @@
   python scripts/download_jinr.py preprints --unmatched-only --max-items 1
   python scripts/download_jinr.py preprints --unmatched-only --max-items 1 --download
   python scripts/download_jinr.py pdf UUID_ФАЙЛА
+  python scripts/download_jinr.py crawl --allow-network
 """
 
 from __future__ import annotations
@@ -38,6 +39,15 @@ from src.collect.jinr_api import (  # noqa: E402
     JinrApiError,
 )
 from src.collect.jinr_files import collect_item_files  # noqa: E402
+from src.collect.jinr_crawl import (  # noqa: E402
+    JinrDeferredPdfError,
+    JinrDownloadLimitReached,
+    JinrNetworkDisabledError,
+    JinrPdfStructureError,
+    crawl_archive,
+    validate_crawl_pdf,
+    validate_pdf_url,
+)
 from src.collect.jinr_preprints import (  # noqa: E402
     extract_preprint_urls,
     validate_preprint_url,
@@ -129,12 +139,23 @@ class JinrArchive:
         output_dir: Path,
         state_dir: Path,
         client: JinrApiClient,
+        *,
+        allow_network: bool = True,
     ) -> None:
         """Задать отдельные каталоги исходников и изменяемого состояния."""
 
         self.output_dir = output_dir.resolve()
         self.state_dir = state_dir.resolve()
         self.client = client
+        self.allow_network = allow_network
+
+    def _require_network(self, url: str) -> None:
+        """Остановиться на отсутствующем кеше, если сеть явно не разрешена."""
+
+        if not self.allow_network:
+            raise JinrNetworkDisabledError(
+                f"Нет локального ответа для {url}. Для получения добавьте crawl --allow-network"
+            )
 
     def _cache_path(self, url: str) -> Path:
         """Получить локальный ключ запроса без использования URL как пути."""
@@ -240,6 +261,7 @@ class JinrArchive:
             body = cached_path.read_bytes()
 
         else:
+            self._require_network(url)
             refresh_note = " (обновление кеша)" if refresh else ""
             print(f"  JSON: запрос к API{refresh_note} → {url}", flush=True)
             snapshot = self.client.get_response(url)
@@ -278,6 +300,7 @@ class JinrArchive:
         if cached_path is not None:
             return cached_path
 
+        self._require_network(url)
         snapshot = self.client.get_response(url)
 
         if snapshot.status_code != 200 or b"%PDF-" not in snapshot.body[:1024]:
@@ -300,12 +323,186 @@ class JinrArchive:
 
             return cached_path
 
+        self._require_network(url)
         print(f"  PDF препринта: запрос к сайту ОИЯИ → {url}", flush=True)
         snapshot = self.client.get_preprint_response(url)
         metadata = json.loads(snapshot.canonical_metadata())
         _validate_preprint_pdf(snapshot.body, metadata, url)
 
         return self._save(snapshot, "pdf")
+
+    def _save_rejected_pdf(
+        self,
+        url: str,
+        body: bytes,
+        metadata_bytes: bytes,
+        exception: ValueError,
+        *,
+        cache_reused: bool,
+    ) -> dict[str, Any]:
+        """Сохранить отвергнутые байты и исходное свидетельство отдельно от принятого PDF."""
+
+        digest = hashlib.sha256(body).hexdigest()
+        body_path = self.output_dir / "rejected" / digest[:2] / f"{digest}.bin"
+        metadata_digest = hashlib.sha256(metadata_bytes).hexdigest()
+        metadata_path = body_path.with_name(f"{digest}.{metadata_digest}.http.json")
+        _write_bytes(body_path, body, immutable=True)
+        _write_bytes(metadata_path, metadata_bytes, immutable=True)
+        record = {
+            "requested_url": url, "reason": str(exception),
+            "body_path": str(body_path), "body_sha256": digest, "size_bytes": len(body),
+            "response_metadata_path": str(metadata_path),
+            "response_metadata_sha256": metadata_digest,
+        }
+
+        if isinstance(exception, JinrPdfStructureError):
+            record["reason_code"] = exception.reason_code
+
+        rejected_path = self.state_dir / "crawl" / "rejected" / self._cache_path(url).name
+        _write_bytes(rejected_path, _json_bytes(record))
+
+        return {**record, "cache_reused": cache_reused, "retrieved_at": json.loads(metadata_bytes).get("retrieved_at")}
+
+    def _rejected_pdf_response(self, url: str) -> tuple[dict[str, Any], bytes, dict[str, Any]] | None:
+        """Проверить сохранённый отказ, включая старые записи без отдельного кода причины."""
+
+        rejected_path = self.state_dir / "crawl" / "rejected" / self._cache_path(url).name
+
+        if not rejected_path.exists():
+            return
+
+        record = json.loads(rejected_path.read_bytes())
+
+        if not isinstance(record, dict) or record.get("requested_url") != url:
+            raise ValueError(f"Запись отвергнутого PDF не соответствует запросу: {rejected_path}")
+
+        contents: dict[str, bytes] = {}
+        paths: dict[str, str] = {}
+
+        for path_field, digest_field in (
+            ("body_path", "body_sha256"), ("response_metadata_path", "response_metadata_sha256"),
+        ):
+            recorded_path = record.get(path_field)
+
+            if not isinstance(recorded_path, str):
+                raise ValueError(f"В записи отвергнутого PDF отсутствует путь {path_field}")
+
+            path = Path(recorded_path).resolve()
+
+            if not path.is_relative_to(self.output_dir) or not path.is_file():
+                raise ValueError(f"Недопустимый или отсутствующий файл отвергнутого PDF: {path}")
+
+            content = path.read_bytes()
+
+            if hashlib.sha256(content).hexdigest() != record.get(digest_field):
+                raise ValueError(f"Нарушена целостность отвергнутого ответа: {path}")
+
+            contents[path_field] = content
+            paths[path_field] = str(path)
+
+        body = contents["body_path"]
+        metadata = json.loads(contents["response_metadata_path"])
+
+        if not isinstance(metadata, dict) or metadata.get("requested_url") != url:
+            raise ValueError("HTTP-свидетельство отвергнутого PDF не соответствует запросу")
+
+        if "size_bytes" in record and record["size_bytes"] != len(body):
+            raise ValueError("Размер отвергнутого PDF не соответствует сохранённой записи")
+
+        evidence = {
+            **record, **paths, "size_bytes": len(body), "cache_reused": True,
+            "retrieved_at": metadata.get("retrieved_at"),
+        }
+
+        return evidence, body, metadata
+
+    def download_verified_pdf(
+        self,
+        url: str,
+        *,
+        expected_size: int | None = None,
+        server_checksum: dict[str, str] | None = None,
+        preprint: bool = False,
+        allow_download: bool = True,
+        retry_rejected: bool = False,
+    ) -> dict[str, Any]:
+        """Для полного обхода сверить PDF, серверную сумму и структуру до записи успеха."""
+
+        validate_pdf_url(url, preprint=preprint)
+        cached_path = self._cached_path(url, "pdf")
+
+        if cached_path is not None:
+            cache = json.loads(self._cache_path(url).read_bytes())
+            metadata_bytes = (self.output_dir / cache["response_metadata_path"]).read_bytes()
+            metadata = json.loads(metadata_bytes)
+            body = cached_path.read_bytes()
+
+            try:
+                validation = validate_crawl_pdf(
+                    body, metadata, url, expected_size=expected_size, server_checksum=server_checksum,
+                )
+
+            except JinrPdfStructureError as exception:
+                evidence = self._save_rejected_pdf(url, body, metadata_bytes, exception, cache_reused=True)
+
+                if not retry_rejected:
+                    raise JinrDeferredPdfError(exception, evidence) from exception
+
+            else:
+                return {
+                    **self.pdf_evidence(url), **validation,
+                    "cache_reused": True, "retrieved_at": metadata.get("retrieved_at"),
+                }
+
+        rejected = self._rejected_pdf_response(url)
+
+        if rejected is not None and not retry_rejected:
+            evidence, body, metadata = rejected
+
+            try:
+                validate_crawl_pdf(
+                    body, metadata, url, expected_size=expected_size, server_checksum=server_checksum,
+                )
+
+            except JinrPdfStructureError as exception:
+                # Код причины воспроизводится проверкой байтов, а не берётся на веру из записи отказа.
+                evidence.update({"reason": str(exception), "reason_code": exception.reason_code})
+                raise JinrDeferredPdfError(exception, evidence) from exception
+
+            raise ValueError("Прежний отказ PDF не воспроизвёлся; для нового ответа укажите --retry-rejected")
+
+        if not allow_download:
+            raise JinrDownloadLimitReached("Достигнут лимит новых PDF; повторите crawl для продолжения")
+
+        self._require_network(url)
+        print(f"  PDF: запрос → {url}", flush=True)
+        snapshot = self.client.get_preprint_response(url) if preprint else self.client.get_response(url)
+        metadata = json.loads(snapshot.canonical_metadata())
+
+        try:
+            validation = validate_crawl_pdf(
+                snapshot.body, metadata, url,
+                expected_size=expected_size, server_checksum=server_checksum,
+            )
+
+        except ValueError as exception:
+            # Не прошедший проверку ответ сохраняется отдельно и не становится PDF-кешем.
+            evidence = self._save_rejected_pdf(
+                url, snapshot.body, snapshot.canonical_metadata(), exception, cache_reused=False,
+            )
+
+            if isinstance(exception, JinrPdfStructureError):
+                raise JinrDeferredPdfError(exception, evidence) from exception
+
+            raise
+
+        self._save(snapshot, "pdf")
+
+        return {
+            **self.pdf_evidence(url), **validation,
+            "cache_reused": False,
+            "retrieved_at": metadata.get("retrieved_at"),
+        }
 
     def pdf_evidence(self, url: str) -> dict[str, Any]:
         """Получить проверенные пути, размеры и контрольные суммы сохранённого PDF."""
@@ -892,11 +1089,25 @@ def main(argv: list[str] | None = None) -> int:
     )
     pdf_parser = commands.add_parser("pdf", help="Один PDF по известному UUID bitstream")
     pdf_parser.add_argument("bitstream_uuid")
+    crawl_parser = commands.add_parser("crawl", help="Метаданные, перечни ORIGINAL и доступные PDF")
+    crawl_parser.add_argument("--allow-network", action="store_true", help="Разрешить получение отсутствующих ответов")
+    crawl_parser.add_argument("--max-pages", type=int, default=0, help="Страниц каждой выборки; 0 — все")
+    crawl_parser.add_argument("--page-size", type=int, default=100)
+    crawl_parser.add_argument("--max-items", type=int, default=0, help="Первые N карточек, включая кеш; 0 — все")
+    crawl_parser.add_argument("--max-files", type=int, default=0, help="Новых PDF за запуск; 0 — все")
+    crawl_parser.add_argument("--no-preprints", action="store_true", help="Не получать PDF по local.publication.uri")
+    crawl_parser.add_argument(
+        "--retry-rejected", action="store_true",
+        help="Заново запросить ранее отвергнутые PDF; по умолчанию их проверяют локально",
+    )
     arguments = parser.parse_args(argv)
 
     try:
         client = JinrApiClient(arguments.state_dir, timeout=arguments.timeout)
-        archive = JinrArchive(arguments.output_dir, arguments.state_dir, client)
+        archive = JinrArchive(
+            arguments.output_dir, arguments.state_dir, client,
+            allow_network=arguments.command != "crawl" or arguments.allow_network,
+        )
 
         if arguments.command == "probe":
             archive.get_json(DEFAULT_API_URL)
@@ -930,6 +1141,25 @@ def main(argv: list[str] | None = None) -> int:
                 matches_path=arguments.matches,
                 download=arguments.download,
             )
+
+        elif arguments.command == "crawl":
+            summary = crawl_archive(
+                archive, max_pages=arguments.max_pages, page_size=arguments.page_size,
+                max_items=arguments.max_items, max_files=arguments.max_files,
+                include_preprints=not arguments.no_preprints,
+                retry_rejected=arguments.retry_rejected,
+            )
+            print(
+                f"Статус: {summary['status']}; новых PDF: {summary['new_pdfs']}; "
+                f"проверенных связей с PDF: {summary['verified_pdf_links']}; "
+                f"отложенных PDF: {summary['deferred_pdf_links']}; "
+                f"обработано карточек: {summary['processed_items']}."
+            )
+            print(f"Состояние: {archive.state_dir / 'crawl' / 'state.json'}")
+
+            if summary["status"] != "complete":
+                print(summary.get("stop_reason", "Полнота сбора пока не подтверждена."))
+                return 2
 
         else:
             path = archive.download_pdf(arguments.bitstream_uuid)
