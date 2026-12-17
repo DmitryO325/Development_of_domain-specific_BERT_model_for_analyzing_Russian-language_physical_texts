@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from src.collect.base import Document, HttpResponseSnapshot
+from src.corpus.manifest_io import sorted_records_bytes
 from src.corpus.manifests import ManifestError, ManifestPlan, ManifestStore, sha256_bytes
 from src.corpus.profiles import get_source_profile
 from src.corpus.registration import (
@@ -312,13 +313,62 @@ class InventoryManifestValidationTests(unittest.TestCase):
         }
         original = self.store.records("operation_decisions")[0]
 
-        for field, value in (("status", "allowed"), ("rights_snapshot_sha256", "c" * 64), ("context_sha256", "d" * 64)):
+        for field, value in (
+            ("status", "allowed"),
+            ("rights_snapshot_sha256", "c" * 64),
+            ("context_sha256", "d" * 64),
+            ("condition_fulfilment_ids", ["fulfilment:unrelated"]),
+        ):
             with self.subTest(field=field):
                 decision = {**original, field: value}
                 records["operation_decisions"] = {decision["decision_id"]: decision}
                 errors: list[str] = []
                 self.store._validate_operation_decision_relations(records, errors, require_coverage=False)
                 self.assertTrue(errors)
+
+                if field == "condition_fulfilment_ids":
+                    self.assertIn(
+                        f"operation_decisions: выполнения условий решения "
+                        f"{decision['decision_id']!r} не соответствуют журналу",
+                        errors,
+                    )
+
+    def test_partial_event_and_changed_artifact_rebuild_storage_decisions(self) -> None:
+        """Восстановить решение о событии и пересчитать хранение обновлённого файла."""
+
+        plan = self.plan(
+            inventory=False,
+            rights=[
+                self.right("acquisition", status="allowed"),
+                self.right("storage", status="allowed"),
+            ],
+        )
+        self.store.commit(plan)
+        original = {
+            (row["subject_type"], row["operation"]): row
+            for row in self.store.records("operation_decisions")
+        }
+        missing = original["retrieval", "storage"]
+        previous = original["artifact", "storage"]
+        remaining = {
+            row["decision_id"]: row for row in original.values()
+            if row["decision_id"] != missing["decision_id"]
+        }
+        self.store.path_for("operation_decisions").write_bytes(sorted_records_bytes(remaining))
+
+        artifact = plan.artifacts[0]
+        artifact["qa_status"] = "passed"
+        artifact["updated_at"] = "2026-10-15T12:00:00+03:00"
+        plan.artifact_update_reasons[artifact["artifact_record_id"]] = "Проверен PDF."
+        result = self.store.commit(plan, expected_snapshot_hashes=self.store.snapshot_hashes())
+        decisions = self.store.records("operation_decisions")
+
+        self.assertEqual(result.inserted["operation_decisions"], 2)
+        self.assertIn(missing, decisions)
+        successor = next(row for row in decisions if row["supersedes_decision_id"] == previous["decision_id"])
+        self.assertEqual(successor["created_at"], artifact["updated_at"])
+        self.assertEqual(successor["status"], "allowed")
+        self.assertEqual(successor["rights_record_ids"], previous["rights_record_ids"])
 
     def test_manual_artifact_keeps_permission_with_recorded_crawler_event(self) -> None:
         """Новая ссылка на те же байты не понижает ранее разрешённый ручной файл."""

@@ -55,6 +55,12 @@ def validate_relations(
         right["rights_record_id"]: right
         for right in manifest_rights.rights_active_at(rights, reference_time, known_at=reference_time)
     }
+    active_by_subject = manifest_indexes.HistoricalRecordsBySubject(
+        currently_active, "scope_id", "supersedes_rights_record_id",
+    )
+    fulfilments_by_right = manifest_indexes.HistoricalRecordsBySubject(
+        records["condition_fulfilments"], "rights_record_id", "supersedes_fulfilment_id",
+    )
 
     by_artifact_id = {
         record["artifact_id"]: record
@@ -197,6 +203,8 @@ def validate_relations(
             _validate_recorded_artifact_origin(
                 artifact, work, records["retrieval_events"], errors,
             )
+            # Для инвентарного файла основание хранения проверяется по истории решений.
+            continue
 
         if not referenced_rights and allow_unresolved_rights:
             continue
@@ -207,11 +215,13 @@ def validate_relations(
             if item["rights_record_id"] in currently_active
         ]
 
+        subjects = manifest_indexes.rights_subjects(work, artifact)
         all_active_applicable_rights = [
             item
-            for item in currently_active.values()
+            for item in active_by_subject.select(subjects).values()
             if manifest_rights.rights_apply(item, work, artifact)
         ]
+        fulfilments = fulfilments_by_right.select({item["rights_record_id"] for item in all_active_applicable_rights})
 
         if artifact["acquisition_status"] == "ready":
             manifest_rights.require_permitting_right(
@@ -220,7 +230,7 @@ def validate_relations(
                 operation="acquisition",
                 artifact=artifact,
                 work=work,
-                fulfilments=records["condition_fulfilments"],
+                fulfilments=fulfilments,
                 artifact_record_id=record_id,
                 errors=errors,
             )
@@ -253,7 +263,7 @@ def validate_relations(
             elif all(
                 manifest_rights.right_permits(
                     item,
-                    records["condition_fulfilments"],
+                    fulfilments,
                     work,
                     artifact,
                 )
@@ -265,16 +275,14 @@ def validate_relations(
                     "разрешает операцию"
                 )
 
-        # recorded учитывает наличие файла, но не утверждает допустимость
-        # хранения: определяющие права фиксируются отдельными решениями.
-        if artifact.get("path") is not None and artifact["acquisition_status"] != "recorded":
+        if artifact.get("path") is not None:
             manifest_rights.require_permitting_right(
                 active_rights,
                 all_active_applicable_rights,
                 operation="storage",
                 artifact=artifact,
                 work=work,
-                fulfilments=records["condition_fulfilments"],
+                fulfilments=fulfilments,
                 artifact_record_id=record_id,
                 errors=errors,
             )
@@ -417,6 +425,10 @@ def _validate_retrieval_event_relations(
     artifacts = records["artifacts"]
     rights = records["rights"]
     fulfilments = records["condition_fulfilments"]
+    rights_by_subject = manifest_indexes.HistoricalRecordsBySubject(rights, "scope_id", "supersedes_rights_record_id")
+    fulfilments_by_right = manifest_indexes.HistoricalRecordsBySubject(
+        fulfilments, "rights_record_id", "supersedes_fulfilment_id",
+    )
 
     superseded_decisions = {
         item["supersedes_decision_id"]
@@ -476,6 +488,10 @@ def _validate_retrieval_event_relations(
 
         work, artifact = manifest_rights.event_context(event, works, artifacts)
         source_group_ids = manifest_rights.event_source_group_ids(event)
+        subjects = manifest_indexes.rights_subjects(work, artifact)
+        subjects.update((retrieval_id, context_id, *source_group_ids))
+        event_rights = rights_by_subject.select(subjects)
+        event_fulfilments = fulfilments_by_right.select(set(event_rights))
         _validate_event_source_group(event, works, errors)
         referenced_rights: list[dict[str, Any]] = []
 
@@ -523,7 +539,7 @@ def _validate_retrieval_event_relations(
             decision = event_decisions.get((retrieval_id, operation), {})
             cutoff = decision.get("knowledge_cutoff_at")
             known_at = datetime.fromisoformat(cutoff.replace("Z", "+00:00")) if cutoff else None
-            rights_at_event = manifest_rights.rights_active_at(rights, retrieved_at, known_at=known_at)
+            rights_at_event = manifest_rights.rights_active_at(event_rights, retrieved_at, known_at=known_at)
             all_active_applicable_rights = [
                 right
                 for right in rights_at_event
@@ -568,7 +584,7 @@ def _validate_retrieval_event_relations(
             if factual_operation and not all(
                 manifest_rights.right_permits_event(
                     right,
-                    fulfilments,
+                    event_fulfilments,
                     event,
                     work,
                     artifact,
@@ -588,8 +604,8 @@ def _validate_retrieval_event_relations(
                 event,
                 work,
                 artifact,
-                rights,
-                fulfilments,
+                event_rights,
+                event_fulfilments,
                 errors,
                 source_group_ids=source_group_ids,
             )
@@ -817,6 +833,10 @@ def validate_operation_decision_relations(
     decisions = records["operation_decisions"]
     successors: dict[str, str] = {}
     graph: dict[str, str] = {}
+    rights_by_subject = manifest_indexes.HistoricalRecordsBySubject(rights, "scope_id", "supersedes_rights_record_id")
+    fulfilments_by_right = manifest_indexes.HistoricalRecordsBySubject(
+        fulfilments, "rights_record_id", "supersedes_fulfilment_id",
+    )
 
     for decision_id, decision in decisions.items():
         actual_context_sha256 = record_sha256(decision["context"])
@@ -853,6 +873,8 @@ def validate_operation_decision_relations(
             records,
             selected_rights,
             errors,
+            rights_by_subject,
+            fulfilments_by_right,
         )
 
         for fulfilment_id in decision["condition_fulfilment_ids"]:
@@ -1006,6 +1028,8 @@ def _validate_operation_decision_semantics(
     records: dict[str, dict[str, dict[str, Any]]],
     selected_rights: dict[str, dict[str, Any]],
     errors: list[str],
+    rights_by_subject: manifest_indexes.HistoricalRecordsBySubject,
+    fulfilments_by_right: manifest_indexes.HistoricalRecordsBySubject,
 ) -> None:
     """Сверить историческое решение с субъектом, правами и условиями."""
 
@@ -1084,9 +1108,10 @@ def _validate_operation_decision_semantics(
                 else None
             ),
         }
+        historical_rights = rights_by_subject.select(manifest_indexes.rights_subjects(work, artifact))
         applicable = [
             right
-            for right in manifest_rights.rights_active_at(records["rights"], decision_at, known_at=known_at)
+            for right in manifest_rights.rights_active_at(historical_rights, decision_at, known_at=known_at)
             if manifest_rights.rights_apply(right, work, artifact)
             and (
                 operation != "derivatives_release"
@@ -1112,7 +1137,7 @@ def _validate_operation_decision_semantics(
 
             return manifest_rights.right_permits_at(
                 right,
-                records["condition_fulfilments"],
+                historical_fulfilments,
                 work,
                 artifact,
                 at=decision_at,
@@ -1157,7 +1182,7 @@ def _validate_operation_decision_semantics(
                     "не совпадает с фактическим HTTP-получением"
                 )
 
-        work, artifact = manifest_rights.event_context(
+        event_work, event_artifact = manifest_rights.event_context(
             event,
             records["works"],
             records["artifacts"],
@@ -1177,14 +1202,17 @@ def _validate_operation_decision_semantics(
                 else None
             ),
         }
+        subjects = manifest_indexes.rights_subjects(event_work, event_artifact)
+        subjects.update((subject_id, event["request_context_id"], *source_group_ids))
+        historical_rights = rights_by_subject.select(subjects)
         applicable = [
             right
-            for right in manifest_rights.rights_active_at(records["rights"], decision_at, known_at=known_at)
+            for right in manifest_rights.rights_active_at(historical_rights, decision_at, known_at=known_at)
             if manifest_rights.right_applies_to_event(
                 right,
                 event,
-                work,
-                artifact,
+                event_work,
+                event_artifact,
                 source_group_ids=source_group_ids,
             )
             and (
@@ -1203,10 +1231,10 @@ def _validate_operation_decision_semantics(
 
             return manifest_rights.right_permits_event(
                 right,
-                records["condition_fulfilments"],
+                historical_fulfilments,
                 event,
-                work,
-                artifact,
+                event_work,
+                event_artifact,
                 at=decision_at,
                 known_at=known_at,
                 source_group_ids=source_group_ids,
@@ -1218,8 +1246,8 @@ def _validate_operation_decision_semantics(
             return manifest_rights.condition_subject_applies_to_event(
                 item,
                 event,
-                work,
-                artifact,
+                event_work,
+                event_artifact,
                 source_group_ids=source_group_ids,
             )
 
@@ -1241,6 +1269,7 @@ def _validate_operation_decision_semantics(
     controlling_ids = {
         right["rights_record_id"] for right in controlling
     }
+    historical_fulfilments = fulfilments_by_right.select(controlling_ids)
 
     if not controlling_ids and not inventory_operation:
         errors.append(
@@ -1273,17 +1302,20 @@ def _validate_operation_decision_semantics(
             f"должен быть {expected_status!r}"
         )
 
-    active_fulfilments = manifest_rights.active_condition_fulfilments(
-        records["condition_fulfilments"],
-        at=decision_at,
-        known_at=known_at,
-    )
-    expected_fulfilment_ids = {
-        item["fulfilment_id"]
-        for item in active_fulfilments
-        if item["rights_record_id"] in controlling_ids
-        and subject_applies(item)
-    }
+    expected_fulfilment_ids: set[str] = set()
+
+    if controlling_ids:
+        active_fulfilments = manifest_rights.active_condition_fulfilments(
+            historical_fulfilments,
+            at=decision_at,
+            known_at=known_at,
+        )
+        expected_fulfilment_ids = {
+            item["fulfilment_id"]
+            for item in active_fulfilments
+            if item["rights_record_id"] in controlling_ids
+            and subject_applies(item)
+        }
 
     if set(decision["condition_fulfilment_ids"]) != expected_fulfilment_ids:
         errors.append(

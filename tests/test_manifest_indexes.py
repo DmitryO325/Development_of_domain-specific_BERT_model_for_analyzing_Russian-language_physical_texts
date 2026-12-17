@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import copy
 import unittest
-
 from collections.abc import Generator
 from contextlib import contextmanager, nullcontext
 from dataclasses import asdict
+from datetime import datetime
 from typing import Any
 from unittest import mock
 
-from src.corpus import manifest_indexes, manifests
+from src.corpus import manifest_indexes, manifest_relations, manifest_rights, manifests
 from src.corpus.manifest_indexes import (
     active_decisions_by_key,
     active_decisions_by_subject,
@@ -78,6 +78,20 @@ class _LinearRetrievals:
         return matching if matching else default
 
 
+class _LinearHistory:
+    """Передавать историческому валидатору всю таблицу, как до добавления индекса."""
+
+    def __init__(self, records: dict[str, dict[str, Any]], subject_field: str, previous_field: str) -> None:
+        """Сохранить таблицу для сравнения с полным линейным поиском."""
+
+        self.records = records
+
+    def select(self, subjects: set[str]) -> dict[str, dict[str, Any]]:
+        """Оставить фильтрацию области штатной функции проверки."""
+
+        return self.records
+
+
 def _linear_keys(records: dict[str, dict[str, Any]], excluded: set[str]) -> _LinearDecisions:
     """Подставить линейный поиск по ключу решения."""
 
@@ -97,8 +111,103 @@ def _linear_indexes() -> Generator[None, None, None]:
     with mock.patch.multiple(
         manifest_indexes, active_decisions_by_key=_linear_keys,
         active_decisions_by_subject=_linear_subjects, retrievals_by_work=_LinearRetrievals,
+        HistoricalRecordsBySubject=_LinearHistory,
     ):
         yield
+
+
+class HistoricalIndexTests(unittest.TestCase):
+    """Проверить даты и межобластные замены до фильтрации нужного субъекта."""
+
+    def test_later_cross_scope_right_hides_earlier_chain_only_when_known(self) -> None:
+        """Учесть позднюю регистрацию и более раннее начало действия заменяющего права."""
+
+        early = "2026-01-01T10:00:00+00:00"
+        later = "2026-01-02T10:00:00+00:00"
+        records = {
+            "first": {"scope_id": "pdf", "created_at": early},
+            "second": {"scope_id": "pdf", "created_at": early, "supersedes_rights_record_id": "first"},
+            "third": {
+                "scope_id": "other", "effective_from": early, "created_at": later,
+                "supersedes_rights_record_id": "second",
+            },
+            "unrelated": {"scope_id": "elsewhere", "created_at": early},
+            "unrelated_replacement": {
+                "scope_id": "elsewhere", "created_at": later, "supersedes_rights_record_id": "unrelated",
+            },
+        }
+        index = manifest_indexes.HistoricalRecordsBySubject(records, "scope_id", "supersedes_rights_record_id")
+        selected = index.select({"pdf"})
+        self.assertEqual(list(selected), ["first", "second", "third"])
+        self.assertEqual(index.select(set()), {})
+        self.assertEqual(list(index.select({"other"})), ["first", "second", "third"])
+
+        for cutoff, expected in ((early, [records["second"]]), (later, [])):
+            for scope in (records, selected):
+                active = manifest_rights.rights_active_at(
+                    scope, datetime.fromisoformat(early), known_at=datetime.fromisoformat(cutoff),
+                )
+                self.assertEqual([row for row in active if row["scope_id"] == "pdf"], expected)
+
+    def test_revocation_remains_effective_across_rights(self) -> None:
+        """Сохранить отзыв условия, даже если его связали с другим правом."""
+
+        early = "2026-01-01T10:00:00+00:00"
+        later = "2026-01-02T10:00:00+00:00"
+        original = {"rights_record_id": "one", "status": "satisfied", "created_at": early, "satisfied_at": early}
+        records = {
+            "initial": original,
+            "revoked": {**original, "rights_record_id": "two", "status": "revoked", "created_at": later,
+                        "supersedes_fulfilment_id": "initial"},
+            "unrelated": {**original, "rights_record_id": "elsewhere"},
+        }
+        index = manifest_indexes.HistoricalRecordsBySubject(records, "rights_record_id", "supersedes_fulfilment_id")
+        selected = index.select({"one"})
+        self.assertEqual(list(selected), ["initial", "revoked"])
+
+        for cutoff, expected in ((early, [original]), (later, [])):
+            for scope in (records, selected):
+                active = manifest_rights.active_condition_fulfilments(
+                    scope, at=datetime.fromisoformat(early), known_at=datetime.fromisoformat(cutoff),
+                )
+                self.assertEqual([row for row in active if row["rights_record_id"] == "one"], expected)
+
+    def test_http_event_keeps_backdated_replacement_and_missing_right_error(self) -> None:
+        """Сверить полный и индексный проход по HTTP-событию при поздней смене области."""
+
+        fixture = fixtures.ManifestStoreTests()
+        fixture.setUp()
+        self.addCleanup(fixture.tearDown)
+        fixture.store.commit(fixture.plan())
+        original = {
+            kind: {row[manifests.PRIMARY_FIELDS[kind]]: row for row in fixture.store.records(kind)}
+            for kind in manifests.REGISTRY_FILES
+        }
+
+        for variant in ("original", "backdated", "missing"):
+            with self.subTest(variant=variant):
+                records = copy.deepcopy(original)
+                acquisition = records["rights"]["right-acquisition"]
+                if variant == "backdated":
+                    records["rights"]["right-successor"] = {
+                        **acquisition, "rights_record_id": "right-successor", "scope_id": "different-source",
+                        "effective_from": acquisition["created_at"], "created_at": "2026-08-29T12:00:00+03:00",
+                        "supersedes_rights_record_id": acquisition["rights_record_id"],
+                    }
+                    for decision in records["operation_decisions"].values():
+                        decision["knowledge_cutoff_at"] = "2026-08-30T12:00:00+03:00"
+                elif variant == "missing":
+                    for event in records["retrieval_events"].values():
+                        event["rights_record_ids"] = ["right-unknown"]
+
+                indexed: list[str] = []
+                linear: list[str] = []
+                manifest_relations._validate_retrieval_event_relations(records, indexed)
+                with _linear_indexes():
+                    manifest_relations._validate_retrieval_event_relations(records, linear)
+
+                self.assertEqual(indexed, linear)
+                self.assertEqual(bool(indexed), variant != "original")
 
 
 class ManifestIndexTests(unittest.TestCase):

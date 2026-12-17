@@ -43,13 +43,17 @@ def build_operation_decisions(
     active_by_key = manifest_indexes.active_decisions_by_key(
         operation_decisions, superseded_decisions
     )
+    rights_by_subject = manifest_indexes.HistoricalRecordsBySubject(rights, "scope_id", "supersedes_rights_record_id")
+    fulfilments_by_right = manifest_indexes.HistoricalRecordsBySubject(
+        condition_fulfilments, "rights_record_id", "supersedes_fulfilment_id",
+    )
 
     artifact_decisions = _artifact_decisions(
-        current["artifacts"], snapshots, rights, retrieval_events, condition_fulfilments,
+        current["artifacts"], snapshots, rights, retrieval_events, rights_by_subject, fulfilments_by_right,
         active_by_key, allow_unresolved_rights=allow_unresolved_rights,
     )
     retrieval_decisions = _retrieval_decisions(
-        snapshots, rights, retrieval_events, condition_fulfilments, active_by_key,
+        snapshots, retrieval_events, rights_by_subject, fulfilments_by_right, active_by_key,
     )
 
     # Решение о файле может понадобиться при обработке следующей записи той же партии.
@@ -82,7 +86,8 @@ def _artifact_decisions(
     snapshots: dict[str, dict[str, dict[str, Any]]],
     rights: dict[str, dict[str, Any]],
     retrieval_events: dict[str, dict[str, Any]],
-    condition_fulfilments: dict[str, dict[str, Any]],
+    rights_by_subject: manifest_indexes.HistoricalRecordsBySubject,
+    fulfilments_by_right: manifest_indexes.HistoricalRecordsBySubject,
     active_by_key: dict[str, list[dict[str, Any]]],
     *,
     allow_unresolved_rights: bool,
@@ -145,9 +150,17 @@ def _artifact_decisions(
             known_at = datetime.fromisoformat(
                 artifact["updated_at"].replace("Z", "+00:00")
             )
-            available_rights = manifest_rights.rights_active_at(
-                rights, decision_at, known_at=known_at
+            decision = _decision_header(
+                artifact, subject_type="artifact", subject_id=artifact_id, operation=operation,
+                created_at=artifact["updated_at"], decision_at=decision_at.isoformat(),
             )
+            active_previous = active_by_key.get(decision["decision_key"], [])
+
+            if active_previous and not changed:
+                continue
+
+            relevant_rights = rights_by_subject.select(manifest_indexes.rights_subjects(work, artifact))
+            available_rights = manifest_rights.rights_active_at(relevant_rights, decision_at, known_at=known_at)
 
             applicable = [
                 right
@@ -163,18 +176,10 @@ def _artifact_decisions(
             if not controlling and acquisition_status != "recorded":
                 continue
 
-            decision = _decision_header(
-                artifact, subject_type="artifact", subject_id=artifact_id, operation=operation,
-                created_at=artifact["updated_at"], decision_at=decision_at.isoformat(),
-            )
-            active_previous = active_by_key.get(decision["decision_key"], [])
-
-            if active_previous and not changed:
-                continue
-
             selected_rights = {
                 item["rights_record_id"]: item for item in controlling
             }
+            condition_fulfilments = fulfilments_by_right.select(set(selected_rights))
             active_fulfilments = [
                 item
                 for item in manifest_rights.active_condition_fulfilments(
@@ -205,9 +210,9 @@ def _artifact_decisions(
 
 def _retrieval_decisions(
     snapshots: dict[str, dict[str, dict[str, Any]]],
-    rights: dict[str, dict[str, Any]],
     retrieval_events: dict[str, dict[str, Any]],
-    condition_fulfilments: dict[str, dict[str, Any]],
+    rights_by_subject: manifest_indexes.HistoricalRecordsBySubject,
+    fulfilments_by_right: manifest_indexes.HistoricalRecordsBySubject,
     active_by_key: dict[str, list[dict[str, Any]]],
 ) -> Iterator[dict[str, Any]]:
     """Подготовить решения для событий получения, у которых ещё нет решения."""
@@ -230,9 +235,26 @@ def _retrieval_decisions(
         if event.get("response_path") is not None:
             operations.append("storage")
 
+        pending = []
+
+        for operation in operations:
+            decision = _decision_header(
+                event, subject_type="retrieval", subject_id=retrieval_id, operation=operation,
+                created_at=event["created_at"], decision_at=event["retrieved_at"],
+            )
+
+            if not active_by_key.get(decision["decision_key"]):
+                pending.append(decision)
+
+        if not pending:
+            continue
+
+        subjects = manifest_indexes.rights_subjects(work, artifact)
+        subjects.update((retrieval_id, event["request_context_id"], *source_group_ids))
+        relevant_rights = rights_by_subject.select(subjects)
         applicable = [
             right
-            for right in manifest_rights.rights_active_at(rights, retrieved_at, known_at=known_at)
+            for right in manifest_rights.rights_active_at(relevant_rights, retrieved_at, known_at=known_at)
             if manifest_rights.right_applies_to_event(
                 right,
                 event,
@@ -242,28 +264,20 @@ def _retrieval_decisions(
             )
         ]
 
-        for operation in operations:
+        for decision in pending:
             controlling = manifest_rights.event_operation_rights(
                 applicable,
-                operation=operation,
+                operation=decision["operation"],
                 event=event,
             )
 
             if not controlling and event["outcome"] != "recorded":
                 continue
 
-            decision = _decision_header(
-                event, subject_type="retrieval", subject_id=retrieval_id, operation=operation,
-                created_at=event["created_at"], decision_at=event["retrieved_at"],
-            )
-            active_previous = active_by_key.get(decision["decision_key"], [])
-
-            if active_previous:
-                continue
-
             selected_rights = {
                 item["rights_record_id"]: item for item in controlling
             }
+            condition_fulfilments = fulfilments_by_right.select(set(selected_rights))
             active_fulfilments = [
                 item
                 for item in manifest_rights.active_condition_fulfilments(
@@ -296,7 +310,7 @@ def _retrieval_decisions(
 
             yield _decision_with_evidence(
                 decision, controlling, selected_rights, active_fulfilments,
-                permitted=permitted, previous=active_previous,
+                permitted=permitted, previous=[],
             )
 
 
