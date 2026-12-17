@@ -1750,7 +1750,7 @@ def _pretty_json_bytes(value: dict[str, Any]) -> bytes:
         sort_keys=True,
         indent=2,
     )
-    return f"{data}\n".encode("utf-8")
+    return f"{data}\n".encode()
 
 
 def _sha256_bytes(data: bytes) -> str:

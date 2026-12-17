@@ -376,9 +376,8 @@ class OcrQaValidator(_OcrQaIoMixin, _OcrQaSummaryMixin):
                 continue
 
             stratum_id = frame_record.get("stratum_id")
-            stratum = strata_by_id.get(stratum_id)
 
-            if stratum is None:
+            if not isinstance(stratum_id, str) or (stratum := strata_by_id.get(stratum_id)) is None:
                 errors.append(
                     f"Страница выборки {sample_id!r} ссылается на "
                     f"неизвестную страту {stratum_id!r}."
@@ -791,10 +790,12 @@ class OcrQaValidator(_OcrQaIoMixin, _OcrQaSummaryMixin):
         deletions = page.get(f"{prefix}_deletions")
         insertions = page.get(f"{prefix}_insertions")
 
-        if not all(
-            isinstance(value, int)
-            for value in (reference_count, substitutions, deletions, insertions)
-        ) or not reference_count:
+        if (
+            not isinstance(reference_count, int) or not reference_count
+            or not isinstance(substitutions, int)
+            or not isinstance(deletions, int)
+            or not isinstance(insertions, int)
+        ):
             return
 
         expected = (substitutions + deletions + insertions) / reference_count
@@ -984,18 +985,14 @@ class OcrQaValidator(_OcrQaIoMixin, _OcrQaSummaryMixin):
     ) -> None:
         """Проверить положительные ширину и высоту нормированного прямоугольника."""
 
-        x_min = bounding_box.get("x_min")
-        x_max = bounding_box.get("x_max")
-        y_min = bounding_box.get("y_min")
-        y_max = bounding_box.get("y_max")
+        for axis in ("x", "y"):
+            lower_field = f"{axis}_min"
+            upper_field = f"{axis}_max"
+            lower = bounding_box.get(lower_field)
+            upper = bounding_box.get(upper_field)
 
-        if isinstance(x_min, (int, float)) and isinstance(x_max, (int, float)):
-            if x_min >= x_max:
-                errors.append(f"{label}: x_min должен быть меньше x_max.")
-
-        if isinstance(y_min, (int, float)) and isinstance(y_max, (int, float)):
-            if y_min >= y_max:
-                errors.append(f"{label}: y_min должен быть меньше y_max.")
+            if isinstance(lower, (int, float)) and isinstance(upper, (int, float)) and lower >= upper:
+                errors.append(f"{label}: {lower_field} должен быть меньше {upper_field}.")
 
     def _check_span(
         self,
@@ -1133,14 +1130,11 @@ def _interval_iou(reference_span: Any, prediction_span: Any) -> float | None:
     prediction_start = prediction_span.get("start")
     prediction_end = prediction_span.get("end")
 
-    if not all(
-        isinstance(value, int)
-        for value in (
-            reference_start,
-            reference_end,
-            prediction_start,
-            prediction_end,
-        )
+    if (
+        not isinstance(reference_start, int)
+        or not isinstance(reference_end, int)
+        or not isinstance(prediction_start, int)
+        or not isinstance(prediction_end, int)
     ):
         return
 
