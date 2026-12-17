@@ -17,6 +17,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 from src.collect.base import USER_AGENT
+from src.collect.ioffe_http import IoffeClient
 from src.collect.mathnet_api import (
     DEFAULT_API_URL,
     MIN_DELAY_SECONDS,
@@ -204,7 +205,9 @@ class MathnetApiClientTests(unittest.TestCase):
         self.assertEqual(snapshot.final_url, LIST_URL)
         self.assertEqual(snapshot.status_code, 200)
         self.assertEqual(snapshot.headers, (("content-type", "application/json"), ("etag", '"original"')))
-        self.assertEqual(self._read_state(), {"next_request_at": 1060.0, "in_flight": False})
+        self.assertEqual(self._read_state(), {
+            "next_request_at": 1060.0, "in_flight": False, "minimum_delay_seconds": 60.0,
+        })
         self.assertEqual(self.clock.sleeps, [])
         self.assertEqual(self.opener.open.call_args.kwargs["timeout"], 12)
         request = self.opener.open.call_args.args[0]
@@ -252,6 +255,55 @@ class MathnetApiClientTests(unittest.TestCase):
 
         self.assertEqual(self.clock.sleeps, [60.0, 30.0])
 
+    def test_api_preserves_delay_raised_by_html_client(self) -> None:
+        """Пауза HTML-сборщика действует и сохраняется при обращении через API."""
+
+        html_client = IoffeClient(
+            self.state_dir, validate_url=validate_api_url, state_prefix="mathnet_api",
+        )
+        html_client.set_minimum_delay(120.0)
+        MathnetApiClient(self.state_dir).get_response(LIST_URL)
+
+        self.assertEqual(self.clock.sleeps, [60.0, 60.0])
+        self.assertEqual(self._read_state(), {
+            "next_request_at": 1240.0, "in_flight": False, "minimum_delay_seconds": 120.0,
+        })
+
+    def test_api_and_html_requests_share_one_delay(self) -> None:
+        """Чередование транспортов не сокращает паузу после завершения запроса."""
+
+        MathnetApiClient(self.state_dir, delay_seconds=90.0).get_response(LIST_URL)
+
+        self.response.getcode.return_value = 200
+        html_client = IoffeClient(
+            self.state_dir, validate_url=validate_api_url, state_prefix="mathnet_api",
+        )
+        html_client.get_response(LIST_URL)
+        MathnetApiClient(self.state_dir).get_response(LIST_URL)
+
+        self.assertEqual(self.clock.sleeps, [60.0, 30.0, 60.0, 30.0])
+        self.assertEqual(self._read_state(), {
+            "next_request_at": 1270.0, "in_flight": False, "minimum_delay_seconds": 90.0,
+        })
+
+    def test_corrupted_shared_minimum_delay_stops_before_request(self) -> None:
+        """Повреждённая общая пауза не превращается в минуту по умолчанию."""
+
+        for minimum_delay in (True, None, "120", 59.0, float("nan"), float("inf")):
+            with self.subTest(minimum_delay=minimum_delay):
+                self._write_state({
+                    "next_request_at": 1000.0,
+                    "in_flight": False,
+                    "minimum_delay_seconds": minimum_delay,
+                })
+
+                with self.assertRaises(MathnetApiError) as caught:
+                    MathnetApiClient(self.state_dir).get_response(LIST_URL)
+
+                self.assertEqual(caught.exception.error_code, "state_error")
+
+        self.opener.open.assert_not_called()
+
     def test_wall_clock_jump_does_not_shorten_live_client_delay(self) -> None:
         """Перевод часов вперёд не обходит монотонную задержку живого клиента."""
 
@@ -274,7 +326,9 @@ class MathnetApiClientTests(unittest.TestCase):
             ):
                 fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
 
-            self.assertEqual(self._read_state(), {"next_request_at": 1090.0, "in_flight": True})
+            self.assertEqual(self._read_state(), {
+                "next_request_at": 1090.0, "in_flight": True, "minimum_delay_seconds": 60.0,
+            })
             return self.response
 
         self.opener.open.side_effect = open_response

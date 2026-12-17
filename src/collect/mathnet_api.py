@@ -339,6 +339,7 @@ class MathnetApiClient:
                     state = json.load(state_file)
 
                 next_request_at = state["next_request_at"]
+                minimum_delay = state.get("minimum_delay_seconds", MIN_DELAY_SECONDS)
 
                 if (
                     isinstance(next_request_at, bool)
@@ -346,8 +347,16 @@ class MathnetApiClient:
                     or not math.isfinite(next_request_at)
                     or next_request_at < 0
                     or not isinstance(state["in_flight"], bool)
+                    or isinstance(minimum_delay, bool)
+                    or not isinstance(minimum_delay, (int, float))
+                    or not math.isfinite(minimum_delay)
+                    or minimum_delay < MIN_DELAY_SECONDS
                 ):
                     raise ValueError("Некорректные поля ограничения запросов")
+
+                # HTML-сборщик использует тот же файл: его повышенную паузу
+                # нельзя сбрасывать при следующем обращении через API.
+                self.delay_seconds = max(self.delay_seconds, minimum_delay)
 
                 if state["in_flight"]:
                     next_request_at = max(next_request_at, time.time() + self.delay_seconds)
@@ -381,7 +390,11 @@ class MathnetApiClient:
             ) as state_file:
                 temporary_path = Path(state_file.name)
                 json.dump(
-                    {"next_request_at": next_request_at, "in_flight": in_flight},
+                    {
+                        "next_request_at": next_request_at,
+                        "in_flight": in_flight,
+                        "minimum_delay_seconds": self.delay_seconds,
+                    },
                     state_file,
                     ensure_ascii=False,
                     allow_nan=False,

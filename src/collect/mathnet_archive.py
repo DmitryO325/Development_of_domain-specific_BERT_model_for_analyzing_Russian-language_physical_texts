@@ -240,6 +240,12 @@ class MathnetArchive:
             finally:
                 fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
+    def has_cached_response(self, url: str) -> bool:
+        """Проверить наличие локального индекса; содержимое и хеши проверяет fetch."""
+
+        validate_api_url(url)
+        return self._cache_path(url).is_file() or self._cache_path(url, unverified=True).is_file()
+
     def _cache_path(self, url: str, *, unverified: bool = False) -> Path:
         """Получить индекс успешного или ещё не разобранного ответа по хешу URL."""
 

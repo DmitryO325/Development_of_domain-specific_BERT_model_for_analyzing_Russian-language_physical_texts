@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Проверка кеша и одиночное получение ответов API Math-Net.Ru.
+Проверка кеша и получение ответов API Math-Net.Ru.
 
-Без --allow-network команда читает только локальный кеш. Реальные адреса
-и форматы пока не подтверждены; команда не обходит список публикаций.
+Без --allow-network команды работают локально. Очередь текстов использует
+идентификаторы из сохранённых карточек журнала «Теоретическая и математическая физика».
 
 Примеры без сети:
   python scripts/download_mathnet.py probe
@@ -32,6 +32,8 @@ from src.collect.mathnet_api import (  # noqa: E402
     validate_api_url,
 )
 from src.collect.mathnet_archive import MathnetArchive  # noqa: E402
+from src.collect.mathnet_text_queue import collect_texts  # noqa: E402
+from src.collect.ioffe_http import IoffeError  # noqa: E402
 
 DEFAULT_OUTPUT_DIR = PROJECT_ROOT / "data" / "raw" / "mathnet_api"
 DEFAULT_STATE_DIR = PROJECT_ROOT / "manifests" / "imports" / "mathnet_api"
@@ -71,7 +73,7 @@ def _add_common_arguments(
         "--allow-network",
         action="store_true",
         default=argparse.SUPPRESS if suppress_defaults else False,
-        help="Явно разрешить один сетевой запрос, если ответа нет в кеше",
+        help="Явно разрешить запросы к официальному API, если ответов нет в кеше",
     )
     parser.add_argument(
         "--refresh",
@@ -94,7 +96,7 @@ def _add_common_arguments(
 
 
 def _create_parser() -> argparse.ArgumentParser:
-    """Описать одиночные команды без массового обхода и произвольных URL."""
+    """Описать одиночные команды и очередь по локальным карточкам ТМФ."""
 
     parser = argparse.ArgumentParser(
         description="Math-Net.Ru: по умолчанию только локальный кеш, без сети",
@@ -108,6 +110,7 @@ def _create_parser() -> argparse.ArgumentParser:
         "articles": "Список публикаций одного журнала, без обхода карточек",
         "article": "Метаданные одной публикации по точному идентификатору",
         "text": "Распознанный текст одной публикации по точному идентификатору",
+        "texts-from-cards": "Подготовить очередь распознанных текстов ТМФ по локальным HTML-карточкам",
     }
 
     for command, description in descriptions.items():
@@ -135,7 +138,15 @@ def _create_parser() -> argparse.ArgumentParser:
                 help="Обязателен только для вложенного маршрута nested",
             )
 
-        if command == "text":
+        if command == "texts-from-cards":
+            command_parser.add_argument("--html-state-dir", type=Path, default=DEFAULT_STATE_DIR.with_name("mathnet_html"),
+                                        help="Каталог с реестром сохранённых HTML-карточек")
+            command_parser.add_argument("--html-output-dir", type=Path, default=DEFAULT_OUTPUT_DIR.with_name("mathnet_html"),
+                                        help="Каталог с исходными HTML и HTTP-свидетельствами")
+            command_parser.add_argument("--max-items", "--limit", type=int, default=0,
+                                        help="Лимит сетевых запросов за запуск, 0 — вся очередь")
+
+        if command in {"text", "texts-from-cards"}:
             command_parser.add_argument(
                 "--encoding",
                 help="Явная кодировка исходного текста, если она подтверждена",
@@ -189,7 +200,7 @@ def main(argv: list[str] | None = None) -> int:
         if arguments.refresh and not arguments.allow_network:
             raise ValueError("--refresh требует явного разрешения --allow-network")
 
-        url = _request_url(arguments)
+        url = _request_url(arguments) if arguments.command != "texts-from-cards" else None
         client = None
 
         if arguments.allow_network:
@@ -199,9 +210,22 @@ def main(argv: list[str] | None = None) -> int:
                 delay_seconds=arguments.delay,
             )
 
-            print(f"Сеть разрешена: {url}. Действует пауза между запросами.", flush=True)
-
         archive = MathnetArchive(arguments.output_dir, arguments.state_dir, client)
+        if arguments.command == "texts-from-cards":
+            if arguments.refresh:
+                raise ValueError("Очередь продолжает предыдущую загрузку и не поддерживает --refresh")
+            totals = collect_texts(archive, arguments.html_state_dir, arguments.html_output_dir,
+                                   allow_network=arguments.allow_network, max_items=arguments.max_items, encoding=arguments.encoding)
+            print(f"Очередь: {archive.state_dir / 'tmf_texts' / 'queue.json'}")
+            print(f"Карточек ТМФ: {totals['cards']}. С ограничением: {totals['deferred_access']}. "
+                  f"Текстов из API: {totals['downloaded']}. HTTP 404: {totals['not_found']}. "
+                  f"Ожидают: {totals['pending']}. Запросов к API: {totals['network_requests']}.")
+            return 0
+
+        if url is None:
+            raise ValueError("Для одиночной команды требуется адрес API")
+        if arguments.allow_network:
+            print(f"Сеть разрешена: {url}. Действует пауза между запросами.", flush=True)
         result = archive.fetch(
             url,
             kind="text" if arguments.command == "text" else "json",
@@ -219,7 +243,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Тело ответа: {result.body_path}")
         print(f"Сведения об ответе: {result.metadata_path}")
 
-    except (MathnetApiError, OSError, ValueError) as exception:
+    except (MathnetApiError, IoffeError, OSError, ValueError) as exception:
         print(f"ОШИБКА: {exception}", file=sys.stderr)
         return 1
 
