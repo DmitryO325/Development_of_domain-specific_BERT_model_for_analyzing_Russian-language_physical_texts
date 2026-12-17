@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 from contextlib import ExitStack
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -309,6 +310,35 @@ class RegisterJournalArticlesTests(unittest.TestCase):
         self.assertEqual(self.store.records("rights"), [])
         self.assertEqual(self.store.records("works")[0]["eligibility_status"], "quarantined")
         self.assertEqual(len(list((self.fixture.root / "receipts").glob("*.json"))), 2)
+
+    def test_inventory_warning_is_printed_and_retained_in_repeated_receipts(self) -> None:
+        """Неоднозначный PACS виден в выводе и обеих квитанциях без остановки статьи."""
+
+        batch = self._inventory_batch()
+        article = batch.records[0]
+        html = article.card_response.body.decode("utf-8").replace(
+            '<Font Class="pacs">DOI:',
+            '<Font Class="pacs">PACS: 61.72.J-, неоднозначно</Font><Font Class="pacs">DOI:',
+        )
+        card = replace(article.card_response, body=html.encode("utf-8"))
+        batch.records = (replace(article, card_response=card),)
+
+        with patch.object(register_journal_articles, "read_inventory_batch", return_value=batch):
+            for _ in range(2):
+                self.assertEqual(register_journal_articles.main(["register-inventory", str(batch.path)]), 0,
+                                 self.stderr.getvalue())
+
+        receipts = [
+            json.loads(path.read_text(encoding="utf-8"))
+            for path in (self.fixture.root / "receipts").glob("*.json")
+        ]
+        self.assertEqual(len(receipts), 2)
+        self.assertEqual(receipts[0]["warnings"], receipts[1]["warnings"])
+        self.assertEqual(len(receipts[0]["warnings"]), 1)
+        self.assertIn("PACS отложены для проверки", receipts[0]["warnings"][0])
+        self.assertIn("Предупреждение: PACS отложены для проверки", self.stdout.getvalue())
+        self.assertEqual(len(self.store.records("works")), 1)
+        self.assertEqual(self.store.records("works")[0]["pacs_codes_raw"], [])
 
     def test_inventory_receipt_error_does_not_claim_rollback(self) -> None:
         """Ошибка квитанции явно сообщает об уже совершённой записи реестров."""

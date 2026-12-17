@@ -448,10 +448,14 @@ def _register_batch(root: Path, batch: InventoryBatch) -> Path:
 
             result = store.commit(plan, dry_run=False, expected_snapshot_hashes=expected_hashes)
 
+            for warning in plan.warnings:
+                print(f"Предупреждение: {warning}", flush=True)
+
             return _write_receipt(batch, {
                 "schema_version": RECEIPT_SCHEMA, "batch_sha256": batch.sha256,
                 "registered_at": registered_at, "previous_snapshot_sha256": expected_hashes,
                 "result": asdict(result), "report": report, "skipped_non_russian": list(batch.skipped),
+                "warnings": plan.warnings,
                 "deferred_source": list(batch.deferred),
                 "rights_changed": False, "training_eligibility_changed": False,
             })

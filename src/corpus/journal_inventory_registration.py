@@ -125,6 +125,7 @@ def reconcile_inventory_registration(
     snapshot = _InventorySnapshot(store)
     candidates = []
     report: list[dict[str, Any]] = []
+    candidate_warnings: list[str] = []
 
     for article in articles:
         try:
@@ -134,6 +135,8 @@ def reconcile_inventory_registration(
             report.append(_report(article, "deferred", str(exception)))
             continue
 
+        candidate_warnings.extend(candidate.plan.warnings)
+
         if candidate.already_registered:
             report.append(_report(article, "already_registered", "Эта карточка и точные HTTP-ответы уже учтены"))
 
@@ -142,6 +145,7 @@ def reconcile_inventory_registration(
 
     safe_candidates = _exclude_batch_conflicts(candidates, report)
     combined = combine_article_plans([candidate.plan for candidate in safe_candidates])
+    combined.warnings = list(dict.fromkeys(candidate_warnings))
     reconciled, hashes = reconcile_document_plan(snapshot, combined)
     _require_compatible_plan(snapshot, reconciled)
     referenced_paths = {

@@ -118,6 +118,34 @@ class ContinuousInventoryTests(unittest.TestCase):
         self.assertEqual(self._receipt(second)["report"][0]["status"], "already_registered")
         self.assertEqual(self._run()["completed_batches"], 2)
 
+    def test_pacs_warning_survives_registration_and_already_registered_receipt(self) -> None:
+        """Фоновый проход сохраняет отложенное поле и при повторном учёте той же статьи."""
+
+        html = input_tests.JETP_HTML.replace(
+            '<Font Class="pacs">DOI:',
+            '<Font Class="pacs">PACS: 61.72.J-, неоднозначно</Font><Font Class="pacs">DOI:',
+        )
+        original, _, _ = self.fixture._fixture(html=html)
+
+        with patch("builtins.print") as printed:
+            first = self._run()
+            first_warnings = self._receipt(first)["warnings"]
+            before = self._registry_bytes()
+            original.write_bytes(original.read_bytes() + b" ")
+            repeated = self._run()
+
+        receipt = self._receipt(repeated)
+        self.assertEqual(receipt["report"][0]["status"], "already_registered")
+        self.assertEqual(receipt["warnings"], first_warnings)
+        self.assertEqual(len(first_warnings), 1)
+        self.assertIn("PACS отложены для проверки", first_warnings[0])
+        self.assertTrue(any(
+            call.args and "Предупреждение: PACS отложены для проверки" in str(call.args[0])
+            for call in printed.call_args_list
+        ))
+        self.assertEqual(self._registry_bytes(), before)
+        self.assertEqual(self.store.records("works")[0]["pacs_codes_raw"], [])
+
     def test_ufn_legacy_metadata_upgrade_registers_pdf_once_without_rewriting_history(self) -> None:
         """Новая PDF-ссылка обновляет ту же работу, сохраняя прежнюю партию, права и повторяемость."""
 

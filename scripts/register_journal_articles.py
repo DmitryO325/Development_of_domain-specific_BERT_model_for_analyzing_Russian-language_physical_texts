@@ -39,6 +39,13 @@ SOURCES = ("ioffe", "jetp", "jetp_letters", "quantum", "ufn")
 MAX_COMMIT_ATTEMPTS = 3
 
 
+def _print_warnings(values: list[str]) -> None:
+    """Показать отложенные поля после успешной проверки или регистрации партии."""
+
+    for warning in dict.fromkeys(values):
+        print(f"Предупреждение: {warning}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Разделить техническую проверку исходников и явную запись в реестры."""
 
@@ -143,6 +150,7 @@ def main(arguments: list[str] | None = None) -> int:
         print(f"{label} завершена: новых работ — {result.inserted['works']}, "
               f"артефактов — {result.inserted['artifacts']}, событий — {result.inserted['retrieval_events']}.")
         print("Допуск к обучению не менялся. Исходные карточки сборщиков не перезаписывались.")
+        _print_warnings(plan.warnings)
 
         return 0
 
@@ -170,6 +178,7 @@ def _register_batch(options: argparse.Namespace) -> int:
                       f"новых работ — {result.inserted['works']}, артефактов — {result.inserted['artifacts']}, "
                       f"событий — {result.inserted['retrieval_events']}, оснований — {result.inserted['rights']}.")
                 print("Основания ограничены проверенными файлами и событиями; допуск к обучению не менялся.")
+                _print_warnings(plan.warnings)
 
                 return 0
 
@@ -280,6 +289,8 @@ def _register_inventory(options: argparse.Namespace) -> int:
         if item["status"] == "deferred":
             print(f"  Отложено: {item['url']} — {item['reason']}")
 
+    _print_warnings(plan.warnings)
+
     if options.dry_run:
         return 0
 
@@ -291,6 +302,7 @@ def _register_inventory(options: argparse.Namespace) -> int:
             "previous_snapshot_sha256": expected_hashes,
             "result": asdict(result),
             "report": report,
+            "warnings": plan.warnings,
             "skipped_non_russian": list(batch.skipped),
             "deferred_source": list(batch.deferred),
             "rights_changed": False,

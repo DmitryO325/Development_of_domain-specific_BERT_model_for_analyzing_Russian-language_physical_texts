@@ -12,6 +12,7 @@ from typing import Any
 
 from src.collect.base import Document
 
+from .journal_classification import article_pacs_signals
 from .journal_import import CollectedArticle, NonRussianArticleError, read_collected_article
 from .manifests import ManifestConflictError, ManifestPlan
 from .registration import RegistrationOptions, plan_http_response
@@ -126,6 +127,13 @@ def plan_collected_article(
         plans.append(plan_http_response(document, article.profile, pdf_options, timestamp, article.pdf_response))
 
     combined = combine_article_plans(plans)
+    pacs_signals, pacs_warnings = article_pacs_signals(article)
+    combined.warnings.extend(pacs_warnings)
+
+    for work in combined.works:
+        for signal in pacs_signals:
+            if signal not in work["pacs_codes_raw"]:
+                work["pacs_codes_raw"].append(copy.deepcopy(signal))
 
     if published_year is not None and not document.published:
         for work in combined.works:
