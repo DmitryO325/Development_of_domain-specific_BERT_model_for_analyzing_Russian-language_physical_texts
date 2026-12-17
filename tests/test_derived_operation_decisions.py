@@ -10,10 +10,11 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+from src.corpus import manifest_artifacts
 from src.corpus.extraction_registration import plan_extracted_text
 from src.corpus.journal_registration import plan_collected_article
 from src.corpus.manifests import (
-    ManifestError, ManifestPlan, ManifestStore, PRIMARY_FIELDS, REGISTRY_FILES,
+    ManifestError, ManifestPlan, PRIMARY_FIELDS, REGISTRY_FILES,
     _BlobSpec, sha256_bytes,
 )
 from tests.test_journal_registration import JournalFixture
@@ -290,7 +291,7 @@ class DerivedOperationDecisionTests(unittest.TestCase):
 
         plan = self._text_plan(historical_acquisition=True)
 
-        with patch.object(ManifestStore, "_is_local_pdf_text_derivative", return_value=False):
+        with patch.object(manifest_artifacts, "is_local_pdf_text_derivative", return_value=False):
             self.store.commit(plan)
 
         path = self.store.path_for("operation_decisions")
@@ -307,7 +308,7 @@ class DerivedOperationDecisionTests(unittest.TestCase):
 
         plan = self._text_plan(historical_acquisition=True)
 
-        with patch.object(ManifestStore, "_is_local_pdf_text_derivative", return_value=False):
+        with patch.object(manifest_artifacts, "is_local_pdf_text_derivative", return_value=False):
             self.store.commit(plan)
 
         records = self._records()
