@@ -683,6 +683,12 @@ PDF в `ocr_settings.json`. Ключ — SHA-256 исходного файла. 
   --report manifests/results/journal_recorded_extraction_20261203_v1.jsonl
 ```
 
+Для длительной обработки смешанной партии доступна запись в реестр порциями. Команда принимает каталог со списком PDF, согласованием и настройками. При повторном запуске она сверяет готовые TXT по SHA-256 и использует сохранённые результаты OCR. Отчёт по партии лежит в `manifests/results/<имя партии>.jsonl`, счётчик обработанных записей — в `run_status.json` внутри каталога партии.
+
+```sh
+.venv/bin/python -u scripts/extract_pdf_batch.py manifests/imports/h1_main_extraction_219_20261210_v1 --workers 5 --chunk-size 111
+```
+
 Флаг `--first-page-split-y 325` задаёт границу шапки только при
 `--ocr-layout ufn` и включённом OCR. Значение записывается в отчёт и
 суффикс версии `-header-325pt`, в том числе у собственной версии метода.
