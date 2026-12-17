@@ -135,25 +135,37 @@ class PdfPageExportResult:
     pages: tuple[ExportedPdfPage, ...]
 
 
-class _FirstPageSplitOptions(TypedDict, total=False):
-    """Необязательная ручная граница для совместимых вызовов извлечения."""
+class _ColumnOptions(TypedDict, total=False):
+    """Положение границы для функций, распознающих колонки."""
+
+    column_split_x: float
+
+
+class _OcrSplitOptions(_ColumnOptions, total=False):
+    """Явно заданные границы шапки и колонок."""
 
     first_page_split_y: float
 
 
-class _InvalidFirstPageSplitError(ValueError):
+class _InvalidOcrSplitError(ValueError):
     """Ошибка ручного макета, которую нельзя подменять нечитаемым PDF-слоем."""
 
 
-def _first_page_split_options(
+def _ocr_split_options(
     first_page_split_y: float | None,
-) -> _FirstPageSplitOptions:
-    """Передать новую настройку только при её явном выборе."""
+    column_split_x: float | None,
+) -> _OcrSplitOptions:
+    """Передать только выбранные настройки, сохраняя прежние вызовы без них."""
 
-    if first_page_split_y is None:
-        return {}
+    options: _OcrSplitOptions = {}
 
-    return {"first_page_split_y": first_page_split_y}
+    if first_page_split_y is not None:
+        options["first_page_split_y"] = first_page_split_y
+
+    if column_split_x is not None:
+        options["column_split_x"] = column_split_x
+
+    return options
 
 
 def _validate_ocr_layout(ocr_layout: str) -> None:
@@ -166,43 +178,104 @@ def _validate_ocr_layout(ocr_layout: str) -> None:
         )
 
 
-def _validate_first_page_split_y(
+def _validate_column_split_x(
+    column_split_x: float,
+    *,
+    width: float | None = None,
+    gutter: float = COLUMN_GUTTER_PT,
+) -> None:
+    """Убедиться, что по обе стороны межколонника остаётся часть страницы."""
+
+    if (
+        isinstance(column_split_x, bool)
+        or not isinstance(column_split_x, (int, float))
+        or not math.isfinite(column_split_x)
+        or column_split_x <= gutter / 2
+    ):
+        raise _InvalidOcrSplitError(
+            f"column_split_x должно быть конечным числом больше {gutter / 2:g} пунктов"
+        )
+
+    if width is not None and column_split_x >= width - gutter / 2:
+        raise _InvalidOcrSplitError(
+            f"column_split_x должно быть меньше {width - gutter / 2:g} пунктов "
+            f"для страницы шириной {width:g} пунктов"
+        )
+
+
+def _validate_ocr_splits(
     first_page_split_y: float | None,
+    column_split_x: float | None,
     *,
     ocr_layout: str,
     page: fitz.Page | None = None,
+    page_index: int = 0,
+    try_ocr: bool = True,
 ) -> None:
-    """Проверить ручную границу шапки в пунктах от верхнего края страницы."""
+    """Проверить настройки макета и их положение на физической странице."""
 
     _validate_ocr_layout(ocr_layout)
+
+    if column_split_x is not None:
+        if not try_ocr:
+            raise _InvalidOcrSplitError("column_split_x требует включённого OCR")
+
+        if ocr_layout == "single-column":
+            raise _InvalidOcrSplitError(
+                "column_split_x допускается только для макетов ufn и two-column"
+            )
+
+        _validate_column_split_x(
+            column_split_x, width=page.rect.width if page is not None else None
+        )
 
     if first_page_split_y is None:
         return
 
     if ocr_layout != "ufn":
-        raise _InvalidFirstPageSplitError(
+        raise _InvalidOcrSplitError(
             "first_page_split_y допускается только для макета ufn"
         )
 
     if (
         isinstance(first_page_split_y, bool)
+        or not isinstance(first_page_split_y, (int, float))
         or not math.isfinite(first_page_split_y)
         or first_page_split_y <= 0
     ):
-        raise _InvalidFirstPageSplitError(
+        raise _InvalidOcrSplitError(
             "first_page_split_y должно быть конечным положительным числом"
         )
 
-    if page is not None and first_page_split_y >= page.rect.height:
-        raise _InvalidFirstPageSplitError(
+    if page is not None and page_index == 0 and first_page_split_y >= page.rect.height:
+        raise _InvalidOcrSplitError(
             "first_page_split_y должно быть меньше высоты первой страницы"
         )
 
 
-def _first_page_split_label(first_page_split_y: float) -> str:
+def _check_column_widths(
+    document: fitz.Document,
+    indices: Iterable[int],
+    column_split_x: float,
+) -> None:
+    """Проверить все выбранные страницы до распознавания первой из них."""
+
+    for page_index in indices:
+        width = document.load_page(page_index).rect.width
+
+        try:
+            _validate_column_split_x(column_split_x, width=width)
+
+        except _InvalidOcrSplitError as exception:
+            raise _InvalidOcrSplitError(
+                f"Страница {page_index + 1}: {exception}"
+            ) from exception
+
+
+def _split_label(coordinate: float) -> str:
     """Получить устойчивую запись границы без потери дробной точности."""
 
-    value = float(first_page_split_y)
+    value = float(coordinate)
     return str(int(value)) if value.is_integer() else repr(value)
 
 
@@ -210,14 +283,18 @@ def pdf_extraction_version(
     ocr_layout: str = DEFAULT_OCR_LAYOUT,
     *,
     first_page_split_y: float | None = None,
+    column_split_x: float | None = None,
 ) -> str:
     """Вернуть версию макета OCR с отдельным вариантом ручной границы."""
 
-    _validate_first_page_split_y(first_page_split_y, ocr_layout=ocr_layout)
+    _validate_ocr_splits(first_page_split_y, column_split_x, ocr_layout=ocr_layout)
     version = OCR_LAYOUT_VERSIONS[ocr_layout]
 
     if first_page_split_y is not None:
-        version += f"-header-{_first_page_split_label(first_page_split_y)}pt"
+        version += f"-header-{_split_label(first_page_split_y)}pt"
+
+    if column_split_x is not None:
+        version += f"-column-{_split_label(column_split_x)}pt"
 
     return version
 
@@ -355,13 +432,18 @@ def _column_clips(
     *,
     gutter: float = COLUMN_GUTTER_PT,
     split: float = COLUMN_SPLIT_RATIO,
+    column_split_x: float | None = None,
 ) -> tuple[fitz.Rect, fitz.Rect]:
     """Разделить страницу на левую и правую колонки."""
 
     import fitz
 
     rectangle = page.rect
-    middle = rectangle.x0 + rectangle.width * split
+    if column_split_x is not None:
+        _validate_column_split_x(column_split_x, width=rectangle.width, gutter=gutter)
+
+    offset = rectangle.width * split if column_split_x is None else column_split_x
+    middle = rectangle.x0 + offset
     half_gutter = gutter / 2
     left = fitz.Rect(rectangle.x0, rectangle.y0, middle - half_gutter, rectangle.y1)
     right = fitz.Rect(middle + half_gutter, rectangle.y0, rectangle.x1, rectangle.y1)
@@ -406,10 +488,16 @@ def _ocr_columns_in_rect(
     dpi: int = OCR_DPI,
     lang: str = DEFAULT_OCR_LANGUAGE,
     keep_short_regions: bool = False,
+    column_split_x: float | None = None,
 ) -> str:
     """Распознать две колонки: сначала левую, затем правую."""
 
-    left, right = _column_clips(page)
+    if column_split_x is None:
+        left, right = _column_clips(page)
+
+    else:
+        left, right = _column_clips(page, column_split_x=column_split_x)
+
     left = left & rectangle
     right = right & rectangle
     parts: list[str] = []
@@ -449,6 +537,7 @@ def _detect_two_column_split_y(
     page: fitz.Page,
     *,
     page_index: int = 0,
+    column_split_x: float | None = None,
 ) -> float | None:
     """
     Y (pt) начала двухколоночной части страницы.
@@ -474,6 +563,14 @@ def _detect_two_column_split_y(
 
     left_end, right_start = int(width * 0.38), int(width * 0.62)
     center_lo, center_hi = int(width * 0.42), int(width * 0.58)
+
+    if column_split_x is not None:
+        # Полосы поиска масштабируются по ширине каждой из двух колонок.
+        gutter_center = width * column_split_x / page.rect.width
+        right_width = width - gutter_center
+        left_end, center_lo = int(gutter_center * 0.76), int(gutter_center * 0.84)
+        right_start = int(gutter_center + right_width * 0.24)
+        center_hi = int(gutter_center + right_width * 0.16)
 
     min_y_px = int(height * 0.20)
 
@@ -541,13 +638,13 @@ def _ocr_page_layout(
     lang: str = DEFAULT_OCR_LANGUAGE,
     ocr_layout: str = DEFAULT_OCR_LAYOUT,
     first_page_split_y: float | None = None,
+    column_split_x: float | None = None,
 ) -> str:
     """Распознать страницу по явному макету или прежним правилам УФН."""
 
-    _validate_first_page_split_y(
-        first_page_split_y,
-        ocr_layout=ocr_layout,
-        page=page if page_index == 0 else None,
+    _validate_ocr_splits(
+        first_page_split_y, column_split_x, ocr_layout=ocr_layout,
+        page=page, page_index=page_index,
     )
 
     import fitz
@@ -557,24 +654,35 @@ def _ocr_page_layout(
     if ocr_layout == "single-column":
         return _ocr_page_full(page, clip=rectangle, dpi=dpi, lang=lang)
 
-    if ocr_layout == "two-column":
-        return _ocr_columns_in_rect(page, rectangle, dpi=dpi, lang=lang)
+    column_options: _ColumnOptions = {}
+
+    if column_split_x is not None:
+        column_options["column_split_x"] = column_split_x
 
     explicit_header = first_page_split_y is not None and page_index == 0
 
-    if explicit_header:
+    if ocr_layout == "two-column":
+        split_y = None
+
+    elif explicit_header:
         split_y = first_page_split_y
 
     else:
-        split_y = _detect_two_column_split_y(page, page_index=page_index)
+        split_y = _detect_two_column_split_y(
+            page, page_index=page_index, **column_options,
+        )
 
     if split_y is None:
-        return _ocr_columns_in_rect(page, rectangle, dpi=dpi, lang=lang)
+        return _ocr_columns_in_rect(page, rectangle, dpi=dpi, lang=lang, **column_options)
 
     if not explicit_header and split_y >= rectangle.height - 20:
         return _ocr_page_full(page, clip=rectangle, dpi=dpi, lang=lang)
 
-    boundary_y = rectangle.y0 + split_y if explicit_header else split_y
+    boundary_y = split_y
+
+    if explicit_header or column_split_x is not None:
+        boundary_y += rectangle.y0
+
     top = fitz.Rect(rectangle.x0, rectangle.y0, rectangle.x1, boundary_y)
     bottom = fitz.Rect(rectangle.x0, boundary_y, rectangle.x1, rectangle.y1)
 
@@ -584,11 +692,13 @@ def _ocr_page_layout(
         # Ручная граница точна: короткую нижнюю область нельзя терять
         # из-за порога, предназначенного для автоматического макета.
         t_bottom = _ocr_columns_in_rect(
-            page, bottom, dpi=dpi, lang=lang, keep_short_regions=True
+            page, bottom, dpi=dpi, lang=lang, keep_short_regions=True, **column_options
         ).rstrip()
 
     else:
-        t_bottom = _ocr_columns_in_rect(page, bottom, dpi=dpi, lang=lang).rstrip()
+        t_bottom = _ocr_columns_in_rect(
+            page, bottom, dpi=dpi, lang=lang, **column_options,
+        ).rstrip()
 
     if t_top and t_bottom:
         return f"{t_top}\n\n{t_bottom}"
@@ -758,6 +868,7 @@ def extract_pages_from_pdf_ocr(
     dpi: int = OCR_DPI,
     ocr_layout: str = DEFAULT_OCR_LAYOUT,
     first_page_split_y: float | None = None,
+    column_split_x: float | None = None,
 ) -> tuple[PdfPageText, ...]:
     """
     Распознать каждую страницу PDF с учётом выбранного макета.
@@ -768,15 +879,19 @@ def extract_pages_from_pdf_ocr(
     По умолчанию сохраняются режим УФН и языки rus+eng.
     Ручная граница first_page_split_y заменяет определение шапки только
     на первой физической странице и задаётся в пунктах от её верхнего края.
+    Граница column_split_x задаётся от левого края каждой физической страницы.
     """
 
-    _validate_first_page_split_y(first_page_split_y, ocr_layout=ocr_layout)
+    _validate_ocr_splits(first_page_split_y, column_split_x, ocr_layout=ocr_layout)
     _require_tesseract()
 
     pages: list[PdfPageText] = []
     document = _fitz_open(path)
 
     try:
+        if column_split_x is not None:
+            _check_column_widths(document, range(document.page_count), column_split_x)
+
         for page_index in range(document.page_count):
             page = document.load_page(page_index)
             page_text = _ocr_page_layout(
@@ -785,7 +900,7 @@ def extract_pages_from_pdf_ocr(
                 dpi=dpi,
                 lang=lang,
                 ocr_layout=ocr_layout,
-                **_first_page_split_options(first_page_split_y),
+                **_ocr_split_options(first_page_split_y, column_split_x),
             )
             pages.append(
                 PdfPageText(
@@ -809,10 +924,11 @@ def extract_selected_pages_from_pdf_ocr(
     dpi: int = OCR_DPI,
     ocr_layout: str = DEFAULT_OCR_LAYOUT,
     first_page_split_y: float | None = None,
+    column_split_x: float | None = None,
 ) -> tuple[PdfPageText, ...]:
     """Распознать только выбранные PDF-страницы с учётом макета."""
 
-    _validate_first_page_split_y(first_page_split_y, ocr_layout=ocr_layout)
+    _validate_ocr_splits(first_page_split_y, column_split_x, ocr_layout=ocr_layout)
 
     if not lang.strip():
         raise ValueError("lang не может быть пустым")
@@ -829,9 +945,12 @@ def extract_selected_pages_from_pdf_ocr(
             page_count=document.page_count,
         )
 
+        if column_split_x is not None:
+            _check_column_widths(document, indices, column_split_x)
+
         if first_page_split_y is not None:
-            _validate_first_page_split_y(
-                first_page_split_y,
+            _validate_ocr_splits(
+                first_page_split_y, None,
                 ocr_layout=ocr_layout,
                 page=document.load_page(0),
             )
@@ -846,7 +965,7 @@ def extract_selected_pages_from_pdf_ocr(
                 dpi=dpi,
                 lang=lang,
                 ocr_layout=ocr_layout,
-                **_first_page_split_options(first_page_split_y),
+                **_ocr_split_options(first_page_split_y, column_split_x),
             )
             pages.append(
                 PdfPageText(
@@ -876,12 +995,13 @@ def extract_text_from_pdf_ocr(
     dpi: int = OCR_DPI,
     ocr_layout: str = DEFAULT_OCR_LAYOUT,
     first_page_split_y: float | None = None,
+    column_split_x: float | None = None,
 ) -> str:
     """Собрать текст всех страниц, распознанных по выбранному макету."""
 
     pages = extract_pages_from_pdf_ocr(
         path, lang=lang, dpi=dpi, ocr_layout=ocr_layout,
-        **_first_page_split_options(first_page_split_y),
+        **_ocr_split_options(first_page_split_y, column_split_x),
     )
     return _combine_page_texts(pages, method="pdf_ocr_layout")
 
@@ -914,11 +1034,12 @@ def text_sidecar_path(
     text_dir: Path,
     ocr_layout: str = DEFAULT_OCR_LAYOUT,
     first_page_split_y: float | None = None,
+    column_split_x: float | None = None,
 ) -> Path:
     """Построить путь TXT, отделяя новую версию OCR от прежних файлов."""
 
     extraction_version = pdf_extraction_version(
-        ocr_layout, **_first_page_split_options(first_page_split_y)
+        ocr_layout, **_ocr_split_options(first_page_split_y, column_split_x)
     )
 
     if method == "pdf_ocr_layout":
@@ -935,12 +1056,13 @@ def save_text_sidecar(
     text_dir: Path,
     ocr_layout: str = DEFAULT_OCR_LAYOUT,
     first_page_split_y: float | None = None,
+    column_split_x: float | None = None,
 ) -> Path:
     """Сохранить извлечённый текст и технический заголовок в UTF-8."""
 
     output_path = text_sidecar_path(
         pdf_path, method, text_dir=text_dir, ocr_layout=ocr_layout,
-        **_first_page_split_options(first_page_split_y),
+        **_ocr_split_options(first_page_split_y, column_split_x),
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -964,7 +1086,7 @@ def save_text_sidecar(
 
     if method == "pdf_ocr_layout":
         extraction_version = pdf_extraction_version(
-            ocr_layout, **_first_page_split_options(first_page_split_y)
+            ocr_layout, **_ocr_split_options(first_page_split_y, column_split_x)
         )
         header += (
             f"# ocr language: {DEFAULT_OCR_LANGUAGE}\n"
@@ -977,8 +1099,11 @@ def save_text_sidecar(
         if first_page_split_y is not None:
             header += (
                 "# first page header boundary: "
-                f"{_first_page_split_label(first_page_split_y)} pt from top\n"
+                f"{_split_label(first_page_split_y)} pt from top\n"
             )
+
+        if column_split_x is not None:
+            header += f"# column boundary: {_split_label(column_split_x)} pt from left\n"
 
     output_path.write_text(header + "\n" + text, encoding="utf-8")
     return output_path
@@ -1237,6 +1362,7 @@ def extract_best_text_result(
     try_ocr: bool = True,
     ocr_layout: str = DEFAULT_OCR_LAYOUT,
     first_page_split_y: float | None = None,
+    column_split_x: float | None = None,
 ) -> PdfTextExtraction:
     """
     Выбрать лучший общий и постраничный текст: PDF-слой, затем OCR.
@@ -1246,11 +1372,23 @@ def extract_best_text_result(
     OCR для одного варианта повторно не запускается.
     """
 
-    _validate_first_page_split_y(first_page_split_y, ocr_layout=ocr_layout)
+    _validate_ocr_splits(
+        first_page_split_y, column_split_x, ocr_layout=ocr_layout, try_ocr=try_ocr,
+    )
     raw_pages = extract_pages_from_pdf(pdf_path)
     raw = _combine_page_texts(raw_pages, method="pdf")
 
     if is_readable_russian(raw):
+        if column_split_x is not None:
+            with _fitz_open(pdf_path) as document:
+                _check_column_widths(document, range(document.page_count), column_split_x)
+
+                if first_page_split_y is not None:
+                    _validate_ocr_splits(
+                        first_page_split_y, column_split_x, ocr_layout=ocr_layout,
+                        page=document.load_page(0),
+                    )
+
         if text_dir:
             save_text_sidecar(pdf_path, raw, "pdf", text_dir=text_dir)
 
@@ -1265,7 +1403,7 @@ def extract_best_text_result(
         try:
             ocr_pages = extract_pages_from_pdf_ocr(
                 pdf_path, ocr_layout=ocr_layout,
-                **_first_page_split_options(first_page_split_y),
+                **_ocr_split_options(first_page_split_y, column_split_x),
             )
             method = "pdf_ocr_layout"
             ocr = _combine_page_texts(ocr_pages, method=method)
@@ -1274,7 +1412,7 @@ def extract_best_text_result(
                 save_text_sidecar(
                     pdf_path, ocr, method, text_dir=text_dir,
                     ocr_layout=ocr_layout,
-                    **_first_page_split_options(first_page_split_y),
+                    **_ocr_split_options(first_page_split_y, column_split_x),
                 )
 
             if is_readable_russian(ocr):
@@ -1293,7 +1431,7 @@ def extract_best_text_result(
                     pages=ocr_pages,
                 )
 
-        except _InvalidFirstPageSplitError:
+        except _InvalidOcrSplitError:
             raise
 
         except (ImportError, OSError, RuntimeError, ValueError) as exception:
@@ -1317,6 +1455,7 @@ def extract_best_text(
     try_ocr: bool = True,
     ocr_layout: str = DEFAULT_OCR_LAYOUT,
     first_page_split_y: float | None = None,
+    column_split_x: float | None = None,
 ) -> tuple[str, str, bool]:
     """
     Выбрать лучший текст и вернуть совместимый кортеж результата.
@@ -1330,7 +1469,7 @@ def extract_best_text(
         text_dir=text_dir,
         try_ocr=try_ocr,
         ocr_layout=ocr_layout,
-        **_first_page_split_options(first_page_split_y),
+        **_ocr_split_options(first_page_split_y, column_split_x),
     )
 
     return result.text, result.method, result.readable
@@ -1343,6 +1482,7 @@ def extract_text_from_pdf_checked(
     try_ocr: bool = True,
     ocr_layout: str = DEFAULT_OCR_LAYOUT,
     first_page_split_y: float | None = None,
+    column_split_x: float | None = None,
 ) -> tuple[str, bool]:
     """Извлечь текст и вернуть только текст и признак читаемости."""
 
@@ -1351,7 +1491,7 @@ def extract_text_from_pdf_checked(
         text_dir=text_dir,
         try_ocr=try_ocr,
         ocr_layout=ocr_layout,
-        **_first_page_split_options(first_page_split_y),
+        **_ocr_split_options(first_page_split_y, column_split_x),
     )
 
     return text, readable
@@ -1416,13 +1556,16 @@ def pdf_to_text(
     try_ocr: bool = True,
     ocr_layout: str = DEFAULT_OCR_LAYOUT,
     first_page_split_y: float | None = None,
+    column_split_x: float | None = None,
 ) -> tuple[str, Path, bool, str]:
     """
     Скачать или взять из кэша PDF и извлечь лучший текст.
     Возвращает ``(текст, путь PDF, читаемость, метод)``.
     """
 
-    _validate_first_page_split_y(first_page_split_y, ocr_layout=ocr_layout)
+    _validate_ocr_splits(
+        first_page_split_y, column_split_x, ocr_layout=ocr_layout, try_ocr=try_ocr,
+    )
     local = _cache_path(pdf_url, cache_dir)
     used_cache = reuse_cached and _is_valid_cached_pdf(local)
 
@@ -1439,10 +1582,10 @@ def pdf_to_text(
             text_dir=text_dir,
             try_ocr=try_ocr,
             ocr_layout=ocr_layout,
-            **_first_page_split_options(first_page_split_y),
+            **_ocr_split_options(first_page_split_y, column_split_x),
         )
 
-    except _InvalidFirstPageSplitError:
+    except _InvalidOcrSplitError:
         raise
 
     except (OSError, RuntimeError, ValueError):
@@ -1458,7 +1601,7 @@ def pdf_to_text(
             text_dir=text_dir,
             try_ocr=try_ocr,
             ocr_layout=ocr_layout,
-            **_first_page_split_options(first_page_split_y),
+            **_ocr_split_options(first_page_split_y, column_split_x),
         )
 
     if not _source_url_path(local).exists():

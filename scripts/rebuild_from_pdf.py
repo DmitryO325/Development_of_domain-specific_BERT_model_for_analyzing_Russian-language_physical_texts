@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import os
+import re
 import sys
 import tempfile
 
@@ -44,11 +46,14 @@ from src.corpus.extraction_registration import (  # noqa: E402
 from src.corpus.local_registration import (  # noqa: E402
     read_local_file_registrations,
 )
+from src.corpus.manifest_io import object_without_duplicate_keys  # noqa: E402
 from src.corpus.manifests import (  # noqa: E402
     ManifestPlan,
     ManifestStore,
     canonical_json,
+    sha256_bytes,
 )
+from src.corpus.reviewed_text_extraction import ReviewedTextApproval  # noqa: E402
 
 DEFAULT_EXTRACTION_VERSION = DEFAULT_PDF_EXTRACTION_VERSION
 EXTRACTION_REPORT_SCHEMA_VERSION = "extraction-pilot-v2"
@@ -70,8 +75,24 @@ class ExtractionInput:
     pdf_sha256: str | None = None
 
 
+@dataclass(frozen=True)
+class ExtractionSettings:
+    """Параметры извлечения одного PDF и фактическая версия для записи TXT."""
+
+    try_ocr: bool
+    ocr_layout: str
+    first_page_split_y: float | None
+    column_split_x: float | None
+    extraction_version: str
+
+
 class ExtractionFunction(Protocol):
-    """Сигнатура функции выбора текста из одного PDF-файла."""
+    """
+    Базовая сигнатура функции извлечения текста из одного PDF.
+
+    При ручной настройке макета функция также должна принимать переданные
+    координаты first_page_split_y или column_split_x как именованные аргументы.
+    """
 
     def __call__(
         self,
@@ -170,6 +191,11 @@ def _build_parser(project_root: Path) -> argparse.ArgumentParser:
         help="Согласование точного списка PDF и хранения их производных TXT",
     )
     parser.add_argument(
+        "--ocr-settings",
+        type=Path,
+        help="JSON с параметрами для каждого выбранного SHA-256 из согласованной партии",
+    )
+    parser.add_argument(
         "--pdf-sha256",
         type=_pdf_sha256,
         action="append",
@@ -188,8 +214,8 @@ def _build_parser(project_root: Path) -> argparse.ArgumentParser:
         "--extraction-version",
         help=(
             "Версия алгоритма извлечения и каталог в data/extracted/ "
-            "(по умолчанию определяется макетом OCR rus+eng; "
-            "ручная граница добавляет суффикс -header-<координата>pt)"
+            "(по умолчанию определяется макетом OCR rus+eng). Границы шапки "
+            "и колонок добавляют суффиксы -header-<y>pt и -column-<x>pt"
         ),
     )
     parser.add_argument(
@@ -207,6 +233,14 @@ def _build_parser(project_root: Path) -> argparse.ArgumentParser:
         help=(
             "Граница между шапкой и колонками первой страницы в пунктах PDF "
             "от верхнего края; только для --ocr-layout ufn с включённым OCR"
+        ),
+    )
+    parser.add_argument(
+        "--column-split-x",
+        type=_positive_finite_number,
+        help=(
+            "Середина промежутка между колонками в пунктах PDF от левого края. "
+            "Применяется на всех страницах с колонками при макете ufn или two-column"
         ),
     )
     parser.add_argument(
@@ -259,15 +293,18 @@ def _resolve_extraction_version(
     ocr_layout: str,
     *,
     first_page_split_y: float | None = None,
+    column_split_x: float | None = None,
 ) -> str:
-    """Выбрать версию макета и отклонить стандартную версию другого макета."""
+    """Выбрать версию макета и сверить границы, указанные в её имени."""
 
+    base_version = pdf_extraction_version(ocr_layout)
     default_version = pdf_extraction_version(
-        ocr_layout, first_page_split_y=first_page_split_y,
+        ocr_layout, first_page_split_y=first_page_split_y, column_split_x=column_split_x,
     )
-    extraction_version = normalize_extraction_version(
-        default_version if version is None else version
-    )
+    if version is None:
+        return normalize_extraction_version(default_version)
+
+    extraction_version = normalize_extraction_version(version)
     reserved_versions = {
         pdf_extraction_version(layout)
         for layout in OCR_LAYOUTS
@@ -279,33 +316,84 @@ def _resolve_extraction_version(
     ):
         raise ValueError(
             f"extraction_version={extraction_version!r} относится к другому "
-            "макету OCR или границе шапки; "
+            "макету OCR или другим границам; "
             f"для {ocr_layout!r} используйте {default_version!r} "
             "или собственную уникальную версию"
         )
 
-    if "-header-" in extraction_version:
-        if first_page_split_y is None:
-            raise ValueError("Версия с границей шапки требует --first-page-split-y")
+    # В названиях макетов single-column-v3 и two-column-v3 нет координаты.
+    marker = re.search(r"-header-|-column-\d[\d.e+-]*pt(?=-|$)", extraction_version)
+    expected_suffix = default_version.removeprefix(base_version)
 
-        base_version = extraction_version.split("-header-", maxsplit=1)[0]
+    if marker is None:
+        return normalize_extraction_version(extraction_version + expected_suffix)
 
-        if (
-            base_version in reserved_versions
-            and base_version != pdf_extraction_version(ocr_layout)
-        ):
-            raise ValueError("Версия с границей шапки относится к другому макету OCR")
+    supplied_base = extraction_version[:marker.start()]
+    supplied_suffix = extraction_version[marker.start():]
 
-        expected_suffix = default_version[len(pdf_extraction_version(ocr_layout)):]
+    if "-header-" in supplied_suffix and first_page_split_y is None:
+        raise ValueError("Версия с границей шапки требует --first-page-split-y")
 
-        if not extraction_version.endswith(expected_suffix):
-            raise ValueError("Граница шапки в extraction_version не совпадает с параметром")
+    if "-column-" in supplied_suffix and column_split_x is None:
+        raise ValueError("Версия с границей колонок требует --column-split-x")
 
-    elif first_page_split_y is not None:
-        expected_suffix = default_version[len(pdf_extraction_version(ocr_layout)):]
-        extraction_version = normalize_extraction_version(extraction_version + expected_suffix)
+    if supplied_base in reserved_versions and supplied_base != base_version:
+        raise ValueError("Версия с указанными границами относится к другому макету OCR")
+
+    if supplied_suffix != expected_suffix:
+        raise ValueError("Границы в extraction_version не совпадают с параметрами")
 
     return extraction_version
+
+
+def _read_pdf_settings(
+    path: Path,
+    registrations: list[ExtractionInput],
+) -> tuple[dict[str, ExtractionSettings], str]:
+    """Сверить состав файла настроек и все параметры до открытия первого PDF."""
+
+    raw = path.read_bytes()
+    document = json.loads(raw, object_pairs_hook=object_without_duplicate_keys)
+
+    if (
+        not isinstance(document, dict) or set(document) != {"format_version", "by_pdf_sha256"}
+        or document["format_version"] != "pdf-extraction-settings-v1"
+        or not isinstance(document["by_pdf_sha256"], dict)
+    ):
+        raise ValueError("Неверный формат файла --ocr-settings")
+
+    rows = document["by_pdf_sha256"]
+    expected = {registration.pdf_sha256 for registration in registrations}
+
+    if not expected or set(rows) != expected:
+        raise ValueError("SHA-256 в --ocr-settings должны точно совпадать с выбранной партией PDF")
+
+    settings = {}
+    allowed = {"try_ocr", "ocr_layout", "extraction_version", "first_page_split_y", "column_split_x"}
+
+    for digest, row in rows.items():
+        if not isinstance(row, dict) or set(row) - allowed:
+            raise ValueError(f"{digest}: неизвестные поля или неверный тип настроек PDF")
+
+        try_ocr = row.get("try_ocr")
+        layout = row.get("ocr_layout")
+        version = row.get("extraction_version")
+        split_y = row.get("first_page_split_y")
+        split_x = row.get("column_split_x")
+
+        if not isinstance(try_ocr, bool) or not isinstance(layout, str) or layout not in OCR_LAYOUTS:
+            raise ValueError(f"{digest}: требуются логическое try_ocr и допустимый ocr_layout")
+
+        if version is not None and not isinstance(version, str):
+            raise ValueError(f"{digest}: extraction_version должна быть строкой")
+
+        if not try_ocr and (split_y is not None or split_x is not None):
+            raise ValueError(f"{digest}: границы допустимы только при включённом OCR")
+
+        resolved = _resolve_extraction_version(version, layout, first_page_split_y=split_y, column_split_x=split_x)
+        settings[digest] = ExtractionSettings(try_ocr, layout, split_y, split_x, resolved)
+
+    return settings, sha256_bytes(raw)
 
 
 def _default_report_path(
@@ -492,6 +580,24 @@ def _remember_artifact(
     artifacts.append(candidate)
 
 
+def _saved_extraction(
+    child: dict[str, Any], *, project_root: Path,
+) -> tuple[str, str, bool]:
+    """Прочитать прежний результат той же версии только при совпадении байтов."""
+
+    path = (project_root / child["path"]).resolve()
+
+    if not path.is_relative_to(project_root / "data" / "extracted"):
+        raise ValueError("Сохранённый TXT находится за пределами каталога извлечения")
+
+    payload = path.read_bytes()
+
+    if len(payload) != child["bytes"] or sha256_bytes(payload) != child["sha256"]:
+        raise ValueError("Содержимое ранее извлечённого TXT изменилось")
+
+    return payload.decode("utf-8"), child["extraction_method"], True
+
+
 def _tesseract_version() -> str:
     """Вернуть краткую версию фактически используемого Tesseract."""
 
@@ -512,14 +618,12 @@ def _tesseract_version() -> str:
 def _report_record(
     registration: ExtractionInput,
     *,
+    settings: ExtractionSettings,
     extracted_at: str,
     status: str,
     parent_artifact: dict[str, Any] | None = None,
     text: str = "",
     extraction_method: str | None = None,
-    extraction_version: str | None = None,
-    ocr_layout: str = DEFAULT_OCR_LAYOUT,
-    first_page_split_y: float | None = None,
     ocr_attempted: bool = False,
     ocr_version: str | None = None,
     automatic_readability: bool | None = None,
@@ -562,15 +666,17 @@ def _report_record(
         "extraction_version": (
             text_artifact.get("extraction_version")
             if text_artifact
-            else extraction_version
+            else settings.extraction_version
         ),
         "ocr_method": ocr_method,
         "ocr_version": (
             text_artifact.get("ocr_version") if text_artifact else ocr_version
         ),
         "ocr_attempted": ocr_attempted,
-        "ocr_layout": ocr_layout,
-        "first_page_split_y": first_page_split_y,
+        "try_ocr": settings.try_ocr,
+        "ocr_layout": settings.ocr_layout,
+        "first_page_split_y": settings.first_page_split_y,
+        "column_split_x": settings.column_split_x,
         "characters": len(text),
         "words": len(text.split()),
         "cyrillic_letter_ratio": cyrillic_letter_ratio(text),
@@ -643,6 +749,26 @@ def _print_commit_result(result: Any) -> None:
     )
 
 
+def read_registration_holds(approval_path: Path, candidate_digests: set[str]) -> dict[str, str]:
+    """Прочитать причины отложения только для известных PDF этого согласования."""
+
+    path = approval_path.parent / "registration_holds.json"
+    if not path.exists():
+        return {}
+
+    record = json.loads(path.read_bytes(), object_pairs_hook=object_without_duplicate_keys)
+    if not isinstance(record, dict) or record.get("approval_sha256") != sha256_bytes(approval_path.read_bytes()):
+        raise ValueError("Список отложенных PDF относится к другому согласованию")
+
+    reasons = record.get("by_pdf_sha256")
+    if not isinstance(reasons, dict) or set(reasons) - candidate_digests or any(
+        not isinstance(reason, str) or not reason.strip() for reason in reasons.values()
+    ):
+        raise ValueError("В перечне отложенных PDF нужен SHA-256 исходника и причина")
+
+    return reasons
+
+
 def run_extraction(
     arguments: list[str] | None = None,
     *,
@@ -655,18 +781,35 @@ def run_extraction(
     """Извлечь пакет PDF, зарегистрировать тексты и записать отчёт."""
 
     root = project_root.resolve()
-    options = _build_parser(root).parse_args(arguments)
+    # Явный --ocr-layout ufn конфликтует с файлом настроек, а значение по умолчанию допустимо.
+    options = _build_parser(root).parse_args(arguments, namespace=argparse.Namespace(ocr_layout=None))
 
     if options.pdf_sha256 and options.derived_storage_approval is None:
         raise ValueError("--pdf-sha256 требует --derived-storage-approval")
 
+    if options.ocr_settings is not None:
+        if options.derived_storage_approval is None:
+            raise ValueError("--ocr-settings требует --derived-storage-approval")
+
+        if (options.ocr_layout is not None or options.no_ocr or options.extraction_version is not None
+                or options.first_page_split_y is not None or options.column_split_x is not None):
+            raise ValueError("--ocr-settings несовместим с общими параметрами извлечения")
+
     if options.first_page_split_y is not None and options.no_ocr:
         raise ValueError("--first-page-split-y нельзя использовать с --no-ocr")
 
-    extraction_version = _resolve_extraction_version(
+    if options.column_split_x is not None and options.no_ocr:
+        raise ValueError("--column-split-x нельзя использовать с --no-ocr")
+
+    global_layout = options.ocr_layout or DEFAULT_OCR_LAYOUT
+    global_version = _resolve_extraction_version(
         options.extraction_version,
-        options.ocr_layout,
+        global_layout,
         first_page_split_y=options.first_page_split_y,
+        column_split_x=options.column_split_x,
+    )
+    default_settings = ExtractionSettings(
+        not options.no_ocr, global_layout, options.first_page_split_y, options.column_split_x, global_version,
     )
     input_path = _project_path(options.input, project_root=root).resolve()
     manifest_dir = _project_path(options.manifest_dir, project_root=root).resolve()
@@ -675,20 +818,12 @@ def run_extraction(
         if schema_dir is not None
         else root / "manifests" / "schemas"
     )
-    report_path = (
-        _project_path(options.report, project_root=root).resolve()
-        if options.report is not None
-        else _default_report_path(
-            input_path,
-            manifest_dir,
-            extraction_version,
-        )
-    )
     page_output_root = _project_path(
         options.page_output_dir,
         project_root=root,
     ).resolve()
     scope: DerivedTextApproval | None = None
+    held: dict[str, str] = {}
 
     if options.derived_storage_approval is not None:
         if options.export_pages:
@@ -697,10 +832,9 @@ def run_extraction(
                 "для отдельных файлов страниц нужны собственные основания"
             )
 
-        scope = load_derived_text_approval(
-            _project_path(options.derived_storage_approval, project_root=root),
-            project_root=root,
-        )
+        approval_path = _project_path(options.derived_storage_approval, project_root=root)
+        scope = load_derived_text_approval(approval_path, project_root=root)
+        held = read_registration_holds(approval_path, {row["pdf_sha256"] for row in scope.candidates})
 
         if input_path != (root / scope.approval["candidate_file"]).resolve():
             raise ValueError("Вход должен быть списком PDF из согласованной партии")
@@ -724,6 +858,19 @@ def run_extraction(
     if options.limit is not None:
         registrations = registrations[: options.limit]
 
+    pdf_settings: dict[str, ExtractionSettings] = {}
+    report_version = global_version
+
+    if options.ocr_settings is not None:
+        settings_path = _project_path(options.ocr_settings, project_root=root)
+        pdf_settings, settings_sha256 = _read_pdf_settings(settings_path, registrations)
+        report_version = f"settings-{settings_sha256}"
+
+    report_path = (
+        _project_path(options.report, project_root=root).resolve() if options.report is not None
+        else _default_report_path(input_path, manifest_dir, report_version)
+    )
+
     _validate_unique_registrations(registrations, project_root=root)
 
     store = ManifestStore(
@@ -731,19 +878,40 @@ def run_extraction(
         manifest_dir=manifest_dir,
         schema_dir=schema_directory,
     )
-    expected_snapshot_hashes = store.snapshot_hashes()
+    expected_snapshot_hashes = None if isinstance(scope, ReviewedTextApproval) else store.snapshot_hashes()
     known_artifacts = store.records("artifacts")
+    reviewed_inputs = scope.commit_inputs(store, known_artifacts) if isinstance(scope, ReviewedTextApproval) else None
+    pdfs_by_path: dict[str, list[dict[str, Any]]] = {}
+    texts_by_version: dict[tuple[str, str], list[dict[str, Any]]] = {}
+
+    for artifact in known_artifacts:
+        if artifact["representation"] == "pdf":
+            pdfs_by_path.setdefault(artifact["path"], []).append(artifact)
+        elif artifact["representation"] in {"plain_text", "ocr_text"}:
+            identity = (artifact["parent_artifact_id"], artifact["extraction_version"])
+            texts_by_version.setdefault(identity, []).append(artifact)
+
+    parents_with_text = {parent for parent, _ in texts_by_version} if held else set()
     extracted_at = datetime.now().astimezone().isoformat(timespec="microseconds")
+
+    def checked_pdf(registration: ExtractionInput) -> dict[str, Any]:
+        """Сверить файл с индексом исходного снимка и применимым согласованием."""
+
+        normalized = (root / registration.relative_path).resolve().relative_to(root).as_posix()
+        parent = find_registered_pdf_artifact(
+            store, registration.relative_path, project_root=root,
+            matching_records=pdfs_by_path.get(normalized, ()), scope=scope, at=extracted_at,
+        )
+
+        if scope is not None and parent["acquisition_status"] != "recorded":
+            scope.validate_parent(parent, store=store, at=extracted_at)
+
+        return parent
 
     if scope is not None:
         # Проверяем всю выбранную партию до OCR, а не после создания её текстов.
         for registration in registrations:
-            parent = find_registered_pdf_artifact(
-                store,
-                registration.relative_path,
-                project_root=root,
-            )
-            scope.validate_parent(parent, store=store, at=extracted_at)
+            checked_pdf(registration)
 
     plans: list[ManifestPlan] = []
     report_records: list[dict[str, Any]] = []
@@ -751,6 +919,8 @@ def run_extraction(
     unreadable_count = 0
 
     for record_index, registration in enumerate(registrations, start=1):
+        settings = pdf_settings[registration.pdf_sha256] if pdf_settings and registration.pdf_sha256 else default_settings
+        extraction_version = settings.extraction_version
         print(
             f"[{record_index}/{len(registrations)}] "
             f"{Path(registration.relative_path).name}"
@@ -765,46 +935,57 @@ def run_extraction(
         page_exported_pages: int | None = None
 
         try:
-            parent_artifact = find_registered_pdf_artifact(
-                store,
-                registration.relative_path,
-                project_root=root,
-            )
-
-            if scope is not None:
-                scope.validate_parent(
-                    parent_artifact, store=store, at=extracted_at,
-                )
+            parent_artifact = checked_pdf(registration)
+            if parent_artifact["sha256"] in held:
+                if parent_artifact["artifact_id"] in parents_with_text:
+                    raise ValueError(
+                        f"Отложенный PDF уже зарегистрирован, требуется проверка истории: {registration.relative_path}"
+                    )
+                raise ValueError(f"Регистрация отложена: {held[parent_artifact['sha256']]}")
 
             pdf_path = root / parent_artifact["path"]
             extraction_parameters: dict[str, Any] = {}
 
-            if options.first_page_split_y is not None:
-                # Старые подмены извлечения не принимают необязательную координату.
-                extraction_parameters["first_page_split_y"] = options.first_page_split_y
+            # Прежние функции извлечения могут принимать только базовые параметры OCR.
+            if settings.first_page_split_y is not None:
+                extraction_parameters["first_page_split_y"] = settings.first_page_split_y
 
-            extraction_value = extractor(
-                pdf_path,
-                text_dir=None,
-                try_ocr=not options.no_ocr,
-                ocr_layout=options.ocr_layout,
-                **extraction_parameters,
-            )
+            if settings.column_split_x is not None:
+                extraction_parameters["column_split_x"] = settings.column_split_x
+
+            previous = texts_by_version.get((parent_artifact["artifact_id"], extraction_version), [])
+            saved = previous[0] if (
+                scope is not None and scope.reviews_recorded_pdf is True
+                and parent_artifact.get("acquisition_status") == "recorded" and len(previous) == 1
+                and (settings.try_ocr or previous[0]["extraction_method"] != "pdf_ocr_layout")
+            ) else None
+
+            extraction_value: PdfTextExtraction | tuple[str, str, bool]
+            if saved is not None:
+                extraction_value = _saved_extraction(saved, project_root=root)
+            else:
+                extraction_value = extractor(
+                    pdf_path, text_dir=None, try_ocr=settings.try_ocr,
+                    ocr_layout=settings.ocr_layout, **extraction_parameters,
+                )
             (
                 text,
                 extraction_method,
                 readable,
                 page_extraction,
             ) = _unpack_extraction(extraction_value)
+            if not settings.try_ocr and extraction_method == "pdf_ocr_layout":
+                raise ValueError("Извлекатель вернул OCR-текст при отключённом OCR")
+
             automatic_readability = readable
-            ocr_attempted = extraction_method == "pdf_ocr_layout" or (
-                extraction_method == "pdf_unreadable" and not options.no_ocr
+            ocr_attempted = saved is None and (
+                extraction_method == "pdf_ocr_layout"
+                or (extraction_method == "pdf_unreadable" and settings.try_ocr)
             )
-            ocr_version = (
-                ocr_version_resolver()
-                if ocr_attempted
-                else None
-            )
+            if saved is not None:
+                ocr_version = saved["ocr_version"]
+            elif ocr_attempted:
+                ocr_version = ocr_version_resolver()
 
             if options.export_pages:
                 if page_extraction is None:
@@ -860,9 +1041,7 @@ def run_extraction(
                         parent_artifact=parent_artifact,
                         text=text,
                         extraction_method=extraction_method,
-                        extraction_version=extraction_version,
-                        ocr_layout=options.ocr_layout,
-                        first_page_split_y=options.first_page_split_y,
+                        settings=settings,
                         ocr_attempted=ocr_attempted,
                         ocr_version=ocr_version,
                         automatic_readability=False,
@@ -887,6 +1066,8 @@ def run_extraction(
                 existing_artifacts=known_artifacts,
                 ocr_version=ocr_version,
                 rights_record_ids=() if scope is not None else None,
+                scope=scope,
+                store=store,
             )
 
             if scope is not None:
@@ -908,14 +1089,12 @@ def run_extraction(
             report_records.append(
                 _report_record(
                     registration,
-                    extracted_at=extracted_at,
+                    extracted_at=saved["created_at"] if saved is not None else extracted_at,
                     status="reused" if reused else "registered",
                     parent_artifact=parent_artifact,
                     text=text,
                     extraction_method=extraction_method,
-                    extraction_version=extraction_version,
-                    ocr_layout=options.ocr_layout,
-                    first_page_split_y=options.first_page_split_y,
+                    settings=settings,
                     ocr_attempted=ocr_attempted,
                     ocr_version=ocr_version,
                     automatic_readability=True,
@@ -940,9 +1119,7 @@ def run_extraction(
                     parent_artifact=parent_artifact,
                     text=text,
                     extraction_method=extraction_method,
-                    extraction_version=extraction_version,
-                    ocr_layout=options.ocr_layout,
-                    first_page_split_y=options.first_page_split_y,
+                    settings=settings,
                     ocr_attempted=ocr_attempted,
                     ocr_version=ocr_version,
                     automatic_readability=automatic_readability,
@@ -954,11 +1131,14 @@ def run_extraction(
             print(f"  ошибка: {exception}", file=sys.stderr)
 
     if plans:
-        result = store.commit(
-            _combine_plans(plans),
-            dry_run=options.dry_run,
-            expected_snapshot_hashes=expected_snapshot_hashes,
-        )
+        combined = _combine_plans(plans)
+        if reviewed_inputs is not None:
+            result = reviewed_inputs.commit(store, combined, dry_run=options.dry_run)
+        else:
+            result = store.commit(
+                combined, dry_run=options.dry_run, expected_snapshot_hashes=expected_snapshot_hashes,
+            )
+
         _print_commit_result(result)
 
     else:

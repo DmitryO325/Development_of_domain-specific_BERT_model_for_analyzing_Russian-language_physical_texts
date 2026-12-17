@@ -313,6 +313,83 @@ class OcrPageLayoutTests(unittest.TestCase):
 class OcrLayoutPropagationTests(unittest.TestCase):
     """Проверки передачи макета через публичные функции извлечения."""
 
+    def test_column_split_preserves_header_and_offsets_on_all_requested_pages(self) -> None:
+        """Обе координаты отсчитываются от края физической страницы даже при выборочном OCR."""
+
+        for selected in (False, True):
+            indices = [1, 0] if selected else [0, 1]
+            document = _fake_document(2)
+            rectangles = [fitz.Rect(0, 0, 595, 800), fitz.Rect(12, 24, 607, 824)]
+
+            for page_index, rectangle in enumerate(rectangles):
+                document.load_page(page_index).rect = rectangle
+
+            with (
+                self.subTest(selected=selected),
+                patch.object(pdf_text, "_require_tesseract"),
+                patch.object(pdf_text, "_fitz_open", return_value=document),
+                patch.object(pdf_text, "_detect_two_column_split_y", return_value=None),
+                patch.object(pdf_text, "_ocr_page_full", return_value="Общая шапка") as header,
+                patch.object(pdf_text, "_ocr_page_region", return_value="Текст колонки") as column,
+            ):
+                if selected:
+                    pages = pdf_text.extract_selected_pages_from_pdf_ocr(
+                        Path("article.pdf"), indices, first_page_split_y=216, column_split_x=287.5,
+                    )
+
+                else:
+                    pages = pdf_text.extract_pages_from_pdf_ocr(
+                        Path("article.pdf"), first_page_split_y=216, column_split_x=287.5,
+                    )
+
+            self.assertEqual([page.page_index for page in pages], indices)
+            self.assertEqual(header.call_count, 1)
+            self.assertEqual(header.call_args.kwargs["clip"], fitz.Rect(0, 0, 595, 216))
+            expected_columns = [
+                (fitz.Rect(0, 216, 280.5, 800), fitz.Rect(294.5, 216, 595, 800)),
+                (fitz.Rect(12, 24, 292.5, 824), fitz.Rect(306.5, 24, 607, 824)),
+            ]
+            self.assertEqual(
+                [call.args[1] for call in column.call_args_list],
+                [clip for page_index in indices for clip in expected_columns[page_index]],
+            )
+
+    def test_two_columns_use_explicit_split_without_a_header(self) -> None:
+        """При макете из двух колонок X меняет обе области на всю высоту."""
+
+        page = _fake_document().load_page(0)
+        page.rect = fitz.Rect(0, 0, 595, 800)
+
+        with patch.object(pdf_text, "_ocr_page_region", side_effect=["Левая", "Правая"]) as region:
+            result = pdf_text._ocr_page_layout(page, ocr_layout="two-column", column_split_x=287.5)
+
+        self.assertEqual(result, "Левая\n\nПравая")
+        self.assertEqual(
+            [call.args[1] for call in region.call_args_list],
+            [fitz.Rect(0, 0, 280.5, 800), fitz.Rect(294.5, 0, 595, 800)],
+        )
+
+    def test_invalid_column_split_is_not_hidden_by_unreadable_pdf_fallback(self) -> None:
+        """Ошибочную координату нельзя подменять пустым текстом после неудачи OCR."""
+
+        for column_split_x in (float("nan"), 7.0, 588.0, 595.0):
+            document = _fake_document(1)
+            document.load_page(0).rect = fitz.Rect(0, 0, 595, 800)
+
+            with (
+                self.subTest(column_split_x=column_split_x),
+                patch.object(pdf_text, "extract_pages_from_pdf", return_value=(PdfPageText(0, 1, "???"),)),
+                patch.object(pdf_text, "_require_tesseract"),
+                patch.object(pdf_text, "_fitz_open", return_value=document),
+                patch.object(pdf_text, "_ocr_page_region") as recognize,
+                self.assertRaises(ValueError),
+            ):
+                pdf_text.extract_best_text_result(
+                    Path("article.pdf"), ocr_layout="two-column", column_split_x=column_split_x,
+                )
+
+            recognize.assert_not_called()
+
     def test_page_extractors_forward_layout_language_and_indices(self) -> None:
         """Оба постраничных способа должны передавать выбранный макет и язык."""
 
@@ -652,23 +729,36 @@ class OcrLayoutPropagationTests(unittest.TestCase):
             document.close.assert_called_once_with()
 
     def test_selected_pages_validate_actual_first_page_height(self) -> None:
-        """Выбор страницы 2 не должен переносить на неё проверку высоты шапки."""
+        """Для второй страницы высоту шапки проверяют по титулу, а ширину колонок по самой странице."""
 
         document = _fake_document(2)
-        document.load_page(0).rect = fitz.Rect(0, 0, 600, 300)
+        document.load_page(0).rect = fitz.Rect(0, 0, 200, 300)
+        document.load_page(1).rect = fitz.Rect(0, 0, 595, 800)
 
         with (
             patch.object(pdf_text, "_require_tesseract"),
             patch.object(pdf_text, "_fitz_open", return_value=document),
-            patch.object(pdf_text, "_ocr_page_layout") as recognize,
+            patch.object(pdf_text, "_detect_two_column_split_y", return_value=None),
+            patch.object(pdf_text, "_ocr_page_full") as header,
+            patch.object(pdf_text, "_ocr_page_region", return_value="Колонка") as region,
         ):
             with self.assertRaisesRegex(ValueError, "меньше высоты"):
                 pdf_text.extract_selected_pages_from_pdf_ocr(
-                    Path("article.pdf"), [1], first_page_split_y=330
+                    Path("article.pdf"), [1], first_page_split_y=330, column_split_x=287.5,
                 )
 
-        recognize.assert_not_called()
-        document.close.assert_called_once_with()
+            region.assert_not_called()
+            pages = pdf_text.extract_selected_pages_from_pdf_ocr(
+                Path("article.pdf"), [1], first_page_split_y=216, column_split_x=287.5,
+            )
+
+        header.assert_not_called()
+        self.assertEqual([page.page_index for page in pages], [1])
+        self.assertEqual(
+            [call.args[1] for call in region.call_args_list],
+            [fitz.Rect(0, 0, 280.5, 800), fitz.Rect(294.5, 0, 595, 800)],
+        )
+        self.assertEqual(document.close.call_count, 2)
 
     def test_best_text_wrappers_forward_explicit_header(self) -> None:
         """Обёртки и общий TXT должны сохранять выбранную вручную границу."""
@@ -746,6 +836,34 @@ class OcrLayoutPropagationTests(unittest.TestCase):
 
 class OcrLayoutSidecarTests(unittest.TestCase):
     """Проверки версий и независимого хранения разных макетов."""
+
+    def test_column_split_keeps_separate_sidecar_paths_for_each_coordinate(self) -> None:
+        """При смене X или добавлении общей шапки предыдущий TXT остаётся доступен."""
+
+        pdf_path = Path("article.pdf")
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            text_dir = Path(temporary_directory)
+            expected_texts: dict[Path, str] = {}
+
+            for header_y, column_x in (
+                (None, None), (216.0, None), (None, 287.5), (216.0, 287.5), (216.0, 287.500000000001),
+            ):
+                version = pdf_text.pdf_extraction_version(
+                    "ufn", first_page_split_y=header_y, column_split_x=column_x,
+                )
+                text = f"Распознанный текст для {version}."
+                path = pdf_text.save_text_sidecar(
+                    pdf_path, text, "pdf_ocr_layout", text_dir=text_dir,
+                    first_page_split_y=header_y, column_split_x=column_x,
+                )
+
+                self.assertEqual(path, text_dir / version / "article_pdf_ocr_layout.txt")
+                self.assertNotIn(path, expected_texts)
+                expected_texts[path] = text
+
+            for path, text in expected_texts.items():
+                self.assertIn(text, path.read_text(encoding="utf-8"))
 
     def test_layouts_have_distinct_versions_and_keep_ufn_version(self) -> None:
         """Новые версии не должны изменять идентификатор исторического УФН."""

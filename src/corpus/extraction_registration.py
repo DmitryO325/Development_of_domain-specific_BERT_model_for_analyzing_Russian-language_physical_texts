@@ -8,7 +8,7 @@ import re
 from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .manifests import (
     ManifestConflictError,
@@ -17,6 +17,9 @@ from .manifests import (
     PlannedBlob,
     sha256_bytes,
 )
+
+if TYPE_CHECKING:
+    from .derived_text_rights import DerivedTextApproval
 
 EXTRACTION_METHODS = {"pdf", "pdf_ocr_layout"}
 SAFE_VERSION_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -28,6 +31,9 @@ def find_registered_pdf_artifact(
     relative_path: str,
     *,
     project_root: Path,
+    matching_records: Iterable[dict[str, Any]] | None = None,
+    scope: DerivedTextApproval | None = None,
+    at: str | None = None,
 ) -> dict[str, Any]:
     """Найти единственный зарегистрированный PDF и проверить его байты."""
 
@@ -37,7 +43,9 @@ def find_registered_pdf_artifact(
     )
     matches = [
         artifact
-        for artifact in store.records("artifacts")
+        for artifact in (
+            store.records("artifacts") if matching_records is None else matching_records
+        )
         if artifact.get("path") == normalized_path
         and artifact.get("representation") == "pdf"
     ]
@@ -53,7 +61,7 @@ def find_registered_pdf_artifact(
         )
 
     artifact = copy.deepcopy(matches[0])
-    _validate_parent_artifact(artifact)
+    _validate_parent_artifact(artifact, scope=scope, store=store, at=at)
     file_bytes = file_path.read_bytes()
     digest = sha256_bytes(file_bytes)
 
@@ -85,6 +93,8 @@ def plan_extracted_text(
     existing_artifacts: Iterable[dict[str, Any]] = (),
     ocr_version: str | None = None,
     rights_record_ids: Iterable[str] | None = None,
+    scope: DerivedTextApproval | None = None,
+    store: ManifestStore | None = None,
 ) -> ManifestPlan:
     """
     Построить план дочернего текста без нового события получения.
@@ -94,7 +104,7 @@ def plan_extracted_text(
     после вычисления SHA-256. Применимость прав проверяет ManifestStore.
     """
 
-    _validate_parent_artifact(parent_artifact)
+    _validate_parent_artifact(parent_artifact, scope=scope, store=store, at=extracted_at)
 
     if isinstance(rights_record_ids, str):
         raise ValueError("rights_record_ids должен быть списком, а не строкой")
@@ -107,6 +117,11 @@ def plan_extracted_text(
             else rights_record_ids
         )
     ))
+
+    if parent_artifact.get("acquisition_status") == "recorded" and (
+        rights_record_ids is None or text_rights
+    ):
+        raise ValueError("Для TXT инвентарного PDF требуется отдельное основание хранения")
 
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Извлечённый текст должен быть непустой строкой")
@@ -163,10 +178,7 @@ def plan_extracted_text(
         timestamp=timestamp,
         rights_record_ids=text_rights,
     )
-    known_artifacts = [
-        copy.deepcopy(candidate)
-        for candidate in existing_artifacts
-    ]
+    known_artifacts = list(existing_artifacts)
     _validate_unique_extraction_result(artifact, known_artifacts)
     existing = [
         copy.deepcopy(candidate)
@@ -239,7 +251,13 @@ def _resolve_data_file(
     return file_path.relative_to(root).as_posix(), file_path
 
 
-def _validate_parent_artifact(artifact: dict[str, Any]) -> None:
+def _validate_parent_artifact(
+    artifact: dict[str, Any],
+    *,
+    scope: DerivedTextApproval | None = None,
+    store: ManifestStore | None = None,
+    at: str | None = None,
+) -> None:
     """Проверить минимальные инварианты исходного PDF-артефакта."""
 
     if artifact.get("schema_version") != "artifacts-v1":
@@ -249,12 +267,15 @@ def _validate_parent_artifact(artifact: dict[str, Any]) -> None:
         raise ValueError("Родительский артефакт должен иметь representation='pdf'")
 
     if artifact.get("acquisition_status") == "recorded":
-        raise ValueError(
-            "Инвентарный PDF со статусом recorded нельзя обрабатывать "
-            "до отдельного разрешения использования"
-        )
+        if scope is None or store is None or at is None or not scope.reviews_recorded_pdf:
+            raise ValueError(
+                "Инвентарный PDF со статусом recorded нельзя обрабатывать "
+                "до отдельного разрешения использования"
+            )
 
-    if artifact.get("acquisition_status") != "retrieved":
+        scope.validate_parent(artifact, store=store, at=at)
+
+    elif artifact.get("acquisition_status") != "retrieved":
         raise ValueError("Родительский PDF должен иметь статус retrieved")
 
     if artifact.get("parent_artifact_id") is not None:
@@ -330,7 +351,8 @@ def _build_text_artifact(
         "label_leakage_audit_status": "not_checked",
         "acquisition_method": parent_artifact["acquisition_method"],
         "acquisition_scope": parent_artifact["acquisition_scope"],
-        "acquisition_status": parent_artifact["acquisition_status"],
+        # У TXT есть собственные байты. Событие получения отражает только историю PDF.
+        "acquisition_status": "retrieved",
         "extraction_status": "succeeded",
         "qa_status": "not_evaluated",
         "processing_status": "processed",

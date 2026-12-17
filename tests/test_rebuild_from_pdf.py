@@ -319,6 +319,97 @@ class RebuildFromPdfTests(unittest.TestCase):
         extractor.assert_not_called()
         self.assertEqual(self.store.snapshot_hashes(), before)
 
+    def test_scoped_mixed_settings_use_per_pdf_versions_in_one_commit(self) -> None:
+        """Извлечь слой и два разных макета OCR и записать их версии одной партией."""
+
+        input_path = self.prepare_input(("a", "b", "c"))
+        scope = self.scoped_approval(input_path, ("a", "b", "c"))
+        values = [
+            {"try_ocr": False, "ocr_layout": "ufn", "extraction_version": "journal-recorded-pdf-text-v1"},
+            {"try_ocr": True, "ocr_layout": "single-column"},
+            {"try_ocr": True, "ocr_layout": "ufn", "first_page_split_y": 175.5, "column_split_x": 246},
+        ]
+        rows = {row["pdf_sha256"]: value for row, value in zip(scope.candidates, values, strict=True)}
+        settings_path = self.project_root / "settings.json"
+        settings_path.write_text(json.dumps({"format_version": "pdf-extraction-settings-v1", "by_pdf_sha256": rows}))
+        report_path = self.project_root / "report.jsonl"
+
+        def attach_storage(plan: ManifestPlan, **context: Any) -> ManifestPlan:
+            """Использовать существующее тестовое право хранения."""
+
+            plan.artifacts[0]["rights_record_ids"] = ["right-storage"]
+            return plan
+
+        extractor = MagicMock(side_effect=[
+            ("Текстовый слой статьи.", "pdf", True),
+            ("Одноколоночный скан.", "pdf_ocr_layout", True),
+            ("Скан со сплошной шапкой.", "pdf_ocr_layout", True),
+        ])
+        with (
+            patch("scripts.rebuild_from_pdf.load_derived_text_approval", return_value=scope),
+            patch("scripts.rebuild_from_pdf.attach_derived_storage", side_effect=attach_storage),
+            patch.object(ManifestStore, "commit", autospec=True, side_effect=ManifestStore.commit) as commit,
+            patch("sys.stdout", new=io.StringIO()),
+        ):
+            result = run_extraction(
+                [str(input_path), "--derived-storage-approval", "approval.json", "--ocr-settings",
+                 str(settings_path), "--report", str(report_path)],
+                project_root=self.project_root, schema_dir=self.schema_dir, extractor=extractor,
+                ocr_version_resolver=lambda: "5.5.0",
+            )
+
+        self.assertEqual(result, 0)
+        commit.assert_called_once()
+        versions = ["journal-recorded-pdf-text-v1", pdf_extraction_version("single-column"),
+                    pdf_extraction_version("ufn", first_page_split_y=175.5, column_split_x=246)]
+        reports = [json.loads(line) for line in report_path.read_bytes().splitlines()]
+        children = {row["artifact_id"]: row for row in self.store.records("artifacts") if row["parent_artifact_id"]}
+        for value, call, version, report in zip(values, extractor.call_args_list, versions, reports, strict=True):
+            expected = {key: item for key, item in value.items() if key != "extraction_version"}
+            self.assertEqual(call.kwargs, {"text_dir": None, **expected})
+            self.assertEqual(report["extraction_version"], version)
+            self.assertEqual(children[report["artifact_id"]]["extraction_version"], version)
+            for key in ("try_ocr", "ocr_layout", "first_page_split_y", "column_split_x"):
+                self.assertEqual(report[key], value.get(key))
+
+    def test_mixed_settings_are_checked_before_reading_any_pdf(self) -> None:
+        """Отклонить неоднозначные параметры, лишние и пропущенные SHA до проверки PDF."""
+
+        input_path = self.prepare_input(("a", "b"))
+        scope = self.scoped_approval(input_path, ("a", "b"))
+        first, second = (row["pdf_sha256"] for row in scope.candidates)
+        value = {"try_ocr": True, "ocr_layout": "ufn"}
+        settings_path = self.project_root / "settings.json"
+        arguments = [str(input_path), "--ocr-settings", str(settings_path)]
+        with self.assertRaisesRegex(ValueError, "требует --derived-storage-approval"):
+            run_extraction(arguments, project_root=self.project_root)
+
+        arguments.extend(["--derived-storage-approval", "approval.json"])
+        variants = [
+            {first: value}, {first: value, second: value, "f" * 64: value},
+            {first: value, second: {**value, "try_ocr": 1}},
+            {first: value, second: {**value, "column_split_x": -1}},
+            {first: value, second: {**value, "first_page_split_y": 180, "try_ocr": False}},
+            {first: value, second: {**value, "ocr_layout": "single-column", "column_split_x": 200}},
+            {first: value, second: {**value, "typo": 200}},
+        ]
+        with (
+            patch("scripts.rebuild_from_pdf.load_derived_text_approval", return_value=scope),
+            patch("scripts.rebuild_from_pdf.find_registered_pdf_artifact") as find_pdf,
+        ):
+            for rows in variants:
+                with self.subTest(rows=rows), self.assertRaises(ValueError):
+                    settings_path.write_text(json.dumps({"format_version": "pdf-extraction-settings-v1",
+                                                         "by_pdf_sha256": rows}))
+                    run_extraction(arguments, project_root=self.project_root)
+
+            for option in (["--ocr-layout", "ufn"], ["--no-ocr"], ["--extraction-version", "old"]):
+                with self.subTest(option=option), self.assertRaisesRegex(ValueError, "несовместим"):
+                    run_extraction(arguments + option, project_root=self.project_root)
+
+            find_pdf.assert_not_called()
+            scope.validate_parent.assert_not_called()
+
     def test_scoped_cli_rejects_another_input_file(self) -> None:
         """Согласование нельзя приложить к произвольному списку PDF."""
 
@@ -847,6 +938,97 @@ class RebuildFromPdfTests(unittest.TestCase):
         self.assertEqual(len(self.store.records("artifacts")), 3)
         self.assertTrue(self.store.audit().ok)
 
+    def test_column_split_is_passed_to_extractor_and_registered(self) -> None:
+        """Отчёт, реестр и вызов распознавателя содержат одни и те же координаты."""
+
+        input_path = self.prepare_input(("a",))
+        extractor = MagicMock(
+            return_value=("Русский текст двух колонок.", "pdf_ocr_layout", True),
+        )
+        version = "pdf-text-rus-eng-v2-header-216pt-column-287.5pt"
+
+        with patch("sys.stdout", new=io.StringIO()):
+            result = run_extraction(
+                [str(input_path), "--first-page-split-y", "216", "--column-split-x", "287.5"],
+                project_root=self.project_root,
+                schema_dir=self.schema_dir,
+                extractor=extractor,
+                ocr_version_resolver=MagicMock(return_value="5.5.3"),
+            )
+
+        self.assertEqual(result, 0)
+        extractor.assert_called_once_with(
+            self.project_root.resolve() / self.registration("a").relative_path,
+            text_dir=None, try_ocr=True, ocr_layout="ufn",
+            first_page_split_y=216.0, column_split_x=287.5,
+        )
+        report_path = self.manifest_dir / "results" / f"manual_{version}_extraction.jsonl"
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(report["status"], "registered")
+        self.assertEqual(report["first_page_split_y"], 216)
+        self.assertEqual(report["column_split_x"], 287.5)
+        self.assertEqual(report["extraction_version"], version)
+        children = [row for row in self.store.records("artifacts") if row["parent_artifact_id"]]
+        self.assertEqual([row["extraction_version"] for row in children], [version])
+
+    def test_custom_version_separates_runs_by_column_split(self) -> None:
+        """В собственной версии разные X получают отдельные пути к отчётам и текстам."""
+
+        input_path = self.prepare_input(("a",))
+        saved: dict[Path, bytes] = {}
+
+        for column_split_x in (287.5, 288.5):
+            with self.subTest(column_split_x=column_split_x), patch("sys.stdout", new=io.StringIO()):
+                result = run_extraction(
+                    [
+                        str(input_path), "--ocr-layout", "two-column",
+                        "--column-split-x", str(column_split_x), "--extraction-version", "pilot-v1",
+                    ],
+                    project_root=self.project_root,
+                    schema_dir=self.schema_dir,
+                    extractor=MagicMock(return_value=(
+                        f"Текст с границей колонок {column_split_x}.", "pdf_ocr_layout", True,
+                    )),
+                    ocr_version_resolver=MagicMock(return_value="5.5.3"),
+                )
+
+            self.assertEqual(result, 0)
+            version = f"pilot-v1-column-{column_split_x}pt"
+            report_path = self.manifest_dir / "results" / f"manual_{version}_extraction.jsonl"
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(report["extraction_version"], version)
+            self.assertEqual(report["column_split_x"], column_split_x)
+            text_path = self.project_root / report["artifact_path"]
+            self.assertIn(version, text_path.parts)
+            saved[report_path] = report_path.read_bytes()
+            saved[text_path] = text_path.read_bytes()
+
+        self.assertEqual(len(saved), 4)
+        for path, content in saved.items():
+            self.assertEqual(path.read_bytes(), content)
+
+    def test_invalid_column_options_are_rejected_before_extraction(self) -> None:
+        """Отключённый OCR и одна колонка несовместимы с X, значение NaN недопустимо."""
+
+        extractor = MagicMock()
+
+        for options in (["--no-ocr"], ["--ocr-layout", "single-column"]):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                run_extraction(
+                    ["missing.jsonl", "--column-split-x", "287.5", *options],
+                    project_root=self.project_root, schema_dir=self.schema_dir, extractor=extractor,
+                )
+
+        with patch("sys.stderr", new=io.StringIO()), self.assertRaises(SystemExit) as exit_context:
+            run_extraction(
+                ["missing.jsonl", "--column-split-x", "nan"],
+                project_root=self.project_root, schema_dir=self.schema_dir, extractor=extractor,
+            )
+
+        self.assertEqual(exit_context.exception.code, 2)
+        extractor.assert_not_called()
+        self.assertFalse((self.manifest_dir / "results").exists())
+
     def test_boundary_is_preserved_in_unreadable_and_failed_reports(self) -> None:
         """Неудачный OCR тоже сохраняет выбранную ручную границу в отчёте."""
 
@@ -874,7 +1056,7 @@ class RebuildFromPdfTests(unittest.TestCase):
             ):
                 run_extraction(
                     [
-                        str(input_path), "--first-page-split-y", "330",
+                        str(input_path), "--first-page-split-y", "330", "--column-split-x", "287.5",
                         "--report", str(report_path),
                     ],
                     project_root=self.project_root,
@@ -886,6 +1068,7 @@ class RebuildFromPdfTests(unittest.TestCase):
             report = json.loads(report_path.read_text(encoding="utf-8"))
             self.assertEqual(report["status"], status)
             self.assertEqual(report["first_page_split_y"], 330.0)
+            self.assertEqual(report["column_split_x"], 287.5)
 
         self.assertEqual(self.store.snapshot_hashes(), before)
 

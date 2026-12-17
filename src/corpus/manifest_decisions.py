@@ -124,7 +124,7 @@ def _artifact_decisions(
             acquisition_status in {"rights_blocked", "ready", "retrieved", "recorded"}
             and not acquisition_was_recorded
             and not manifest_artifacts.is_local_pdf_text_derivative(
-                artifact, artifacts_by_id, retrieval_events
+                artifact, artifacts_by_id, retrieval_events, rights
             )
         ):
             operations.append("acquisition")

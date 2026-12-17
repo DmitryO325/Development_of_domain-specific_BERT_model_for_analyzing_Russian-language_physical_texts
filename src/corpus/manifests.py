@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Generator, Iterable
+from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -62,6 +62,8 @@ from .manifest_types import (
     PlannedBlob as PlannedBlob,
 )
 from .schema_validation import SchemaCatalog, SchemaValidationError
+
+CurrentSnapshot = dict[str, dict[str, dict[str, Any]]]
 
 _BlobSpec = BlobSpec
 
@@ -165,10 +167,14 @@ class ManifestStore:
         *,
         allow_unresolved_rights: bool = False,
         expected_snapshot_hashes: dict[str, str] | None = None,
+        check_current: Callable[[CurrentSnapshot], None] | None = None,
     ) -> CommitResult:
         """Проверить весь пакет без создания каталога, lock-файла и данных."""
 
         current = {kind: self._read_kind(kind) for kind in REGISTRY_FILES}
+
+        if check_current is not None:
+            check_current(current)
 
         analysis = self._analyze_plans(
             plans,
@@ -193,6 +199,7 @@ class ManifestStore:
         *,
         dry_run: bool = False,
         expected_snapshot_hashes: dict[str, str] | None = None,
+        check_current: Callable[[CurrentSnapshot], None] | None = None,
     ) -> CommitResult:
         """Проверить и записать план с защитой обновлений по хешу снимка."""
 
@@ -200,12 +207,17 @@ class ManifestStore:
             return self.preflight(
                 [plan],
                 expected_snapshot_hashes=expected_snapshot_hashes,
+                check_current=check_current,
             )
 
         self.manifest_dir.mkdir(parents=True, exist_ok=True)
 
         with self._exclusive_lock():
             current = {kind: self._read_kind(kind) for kind in REGISTRY_FILES}
+
+            if check_current is not None:
+                check_current(current)
+
             analysis = self._analyze_plans(
                 [plan],
                 current=current,
@@ -378,7 +390,7 @@ class ManifestStore:
                     )
 
                 resolve_data_path(self.project_root, blob.relative_path)
-                spec = BlobSpec(blob.sha256, len(blob.data))
+                spec = BlobSpec(blob.sha256, len(blob.data), blob.data)
                 previous_spec = blob_specs.get(blob.relative_path)
 
                 if previous_spec is not None and previous_spec != spec:

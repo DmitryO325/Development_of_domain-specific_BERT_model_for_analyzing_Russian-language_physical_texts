@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import os
+import re
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from . import reviewed_extraction_evidence as reviewed
 from .manifest_io import sha256_bytes, sha256_file
 from .manifest_types import LOCAL_PDF_TEXT_METHODS, ManifestConflictError, ManifestError, PlannedBlob
 
@@ -19,6 +21,7 @@ class BlobSpec:
 
     sha256: str
     size: int
+    data: bytes | None = field(default=None, compare=False, repr=False)
 
 
 def validate_retrieval_projection(
@@ -46,6 +49,7 @@ def is_local_pdf_text_derivative(
     artifact: dict[str, Any],
     artifacts_by_id: dict[str, dict[str, Any]],
     retrieval_events: dict[str, dict[str, Any]],
+    rights: dict[str, dict[str, Any]] | None = None,
 ) -> bool:
     """Отделить подтверждённое локальное извлечение от нового получения исходника."""
 
@@ -56,13 +60,14 @@ def is_local_pdf_text_derivative(
     ):
         return False
 
-    return local_pdf_text_derivation_error(artifact, artifacts_by_id, retrieval_events) is None
+    return local_pdf_text_derivation_error(artifact, artifacts_by_id, retrieval_events, rights) is None
 
 
 def local_pdf_text_derivation_error(
     artifact: dict[str, Any],
     artifacts_by_id: dict[str, dict[str, Any]],
     retrieval_events: dict[str, dict[str, Any]],
+    rights: dict[str, dict[str, Any]] | None = None,
 ) -> str | None:
     """Проверить PDF-родителя, точное происхождение и время локального текста."""
 
@@ -73,7 +78,7 @@ def local_pdf_text_derivation_error(
         parent is None
         or parent.get("representation") != "pdf"
         or parent.get("parent_artifact_id") is not None
-        or parent.get("acquisition_status") != "retrieved"
+        or parent.get("acquisition_status") not in {"retrieved", "recorded"}
         or parent.get("work_id") != artifact.get("work_id")
         or parent.get("artifact_id") == artifact.get("artifact_id")
     ):
@@ -93,6 +98,11 @@ def local_pdf_text_derivation_error(
     if not parent_retrievals or not child_retrievals:
         return "локальный текст должен сохранять непустое происхождение от PDF"
 
+    recorded = parent["acquisition_status"] == "recorded"
+
+    if recorded and (len(child_retrievals) != 1 or artifact.get("content_role") != "full_text"):
+        return "для recorded нужен полный TXT с точным проверенным событием PDF"
+
     seen_retrievals: set[str] = set()
     successful_origins: list[datetime] = []
 
@@ -111,7 +121,14 @@ def local_pdf_text_derivation_error(
         except ManifestConflictError:
             return "ссылка локального текста не соответствует реальному событию получения PDF"
 
-        if (
+        if recorded:
+            scope = _reviewed_derivation_scope(artifact, parent, event, rights or {})
+            if scope is None:
+                return "производные от recorded требуют точечных оснований DEC-025 на PDF и TXT"
+
+            successful_origins.append(datetime.fromisoformat(event["retrieved_at"].replace("Z", "+00:00")))
+
+        elif (
             event.get("outcome") == "succeeded"
             and event.get("response_sha256") == parent.get("sha256")
             and event.get("response_bytes") == parent.get("bytes")
@@ -127,6 +144,42 @@ def local_pdf_text_derivation_error(
         return "локальный текст создан раньше подтверждённого получения PDF-родителя"
 
     return
+
+
+def _reviewed_derivation_scope(
+    artifact: dict[str, Any], parent: dict[str, Any], event: dict[str, Any], rights: dict[str, dict[str, Any]],
+) -> str | None:
+    """Подтвердить две точечные записи одной партии на момент создания локального TXT."""
+
+    parent_right_id = reviewed.reviewed_storage_id(parent)
+    child_right_id = reviewed.reviewed_storage_id(artifact, parent_sha256=parent["sha256"])
+    parent_right = rights.get(parent_right_id)
+    child_right = rights.get(child_right_id)
+
+    if (
+        parent_right is None or child_right is None or not reviewed.reviewed_origin_matches(parent, event)
+        or artifact.get("rights_record_ids") != [child_right_id]
+    ):
+        return None
+
+    scope = reviewed.reviewed_right_scope(parent, parent_right, parent_right_id)
+
+    if scope is None or reviewed.reviewed_right_scope(artifact, child_right, child_right_id) != scope:
+        return None
+
+    created = datetime.fromisoformat(artifact["created_at"])
+
+    if (
+        not datetime.fromisoformat(event["retrieved_at"]) <= datetime.fromisoformat(parent_right["created_at"]) <= created
+        or datetime.fromisoformat(child_right["created_at"]) != created
+    ):
+        return None
+
+    for subject, right in ((parent, parent_right), (artifact, child_right)):
+        if sha256_bytes(reviewed.reviewed_storage_evidence(subject, parent, event, scope)) != right["rights_evidence_sha256"]:
+            return None
+
+    return scope
 
 
 def validate_parent_cycles(artifacts: dict[str, dict[str, Any]]) -> None:
@@ -151,6 +204,85 @@ def validate_parent_cycles(artifacts: dict[str, dict[str, Any]]) -> None:
             seen.add(current)
             parent = by_artifact_id.get(current, {}).get("parent_artifact_id")
             current = parent
+
+
+def _validate_reviewed_evidence_files(
+    project_root: Path, artifacts: dict[str, dict[str, Any]], artifacts_by_id: dict[str, dict[str, Any]],
+    retrieval_events: dict[str, dict[str, Any]], rights: dict[str, dict[str, Any]],
+    blob_specs: dict[str, BlobSpec], payload_specs: dict[str, BlobSpec],
+) -> None:
+    """Сверить общие списки и индивидуальные свидетельства, в том числе до записи транзакции."""
+
+    scopes = {}
+
+    def read_evidence(digest: str, extension: str) -> bytes:
+        """Прочитать ровно те байты, контрольная сумма которых указана в пакете."""
+
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ManifestError("Некорректный SHA-256 свидетельства DEC-025")
+
+        relative = f"{reviewed.EVIDENCE_DIRECTORY}/{digest}.{extension}"
+        spec = blob_specs.get(relative)
+
+        if spec is not None and spec.data is not None:
+            data = spec.data
+
+        else:
+            path = resolve_data_path(project_root, relative)
+            if not path.is_file():
+                raise ManifestError(f"Отсутствует свидетельство DEC-025: {relative}")
+
+            data = path.read_bytes()
+
+        if sha256_bytes(data) != digest:
+            raise ManifestError(f"Повреждено свидетельство DEC-025: {relative}")
+
+        payload_specs[relative] = BlobSpec(digest, len(data))
+        return data
+
+    for right in rights.values():
+        right_id = right["rights_record_id"]
+        if not right_id.startswith(reviewed.RIGHT_PREFIXES):
+            continue
+
+        artifact = artifacts.get(right["scope_id"])
+        if artifact is None:
+            raise ManifestError("Свидетельство DEC-025 требует существующего точечного субъекта")
+
+        child = right_id.startswith("right:reviewed-text:")
+        parent = artifacts_by_id.get(artifact["parent_artifact_id"]) if child else artifact
+
+        if (
+            parent is None or parent["representation"] != "pdf" or parent["parent_artifact_id"] is not None
+            or parent["acquisition_status"] != "recorded"
+            or (child and not is_local_pdf_text_derivative(artifact, artifacts_by_id, retrieval_events, rights))
+        ):
+            raise ManifestError("Свидетельство DEC-025 требует исходный recorded PDF и достоверное происхождение")
+
+        expected_id = reviewed.reviewed_storage_id(artifact, parent_sha256=parent["sha256"] if child else None)
+        scope = reviewed.reviewed_right_scope(artifact, right, expected_id)
+        if scope is None:
+            raise ManifestError("У файла нет точечного условного права DEC-025")
+
+        if scope not in scopes:
+            scopes[scope] = reviewed.read_reviewed_scope(scope, read_evidence)
+
+        approval, candidates, reviews = scopes[scope]
+        candidate = candidates.get(parent["sha256"], {})
+        event = retrieval_events.get(candidate.get("retrieval_id"))
+
+        if (
+            event is None or not any(item["retrieval_id"] == event["retrieval_id"] for item in artifact["retrievals"])
+            or datetime.fromisoformat(right["created_at"]) < datetime.fromisoformat(approval["recorded_at"])
+            or datetime.fromisoformat(right["created_at"]) < datetime.fromisoformat(event["retrieved_at"])
+        ):
+            raise ManifestError("У файла нет исторического события согласованной партии или нарушена хронология DEC-025")
+
+        reviewed.validate_scope_member(parent, event, candidate, reviews[parent["sha256"]])
+        evidence = read_evidence(right["rights_evidence_sha256"], "json")
+
+        if evidence != reviewed.reviewed_storage_evidence(artifact, parent, event, scope):
+            raise ManifestError("Содержимое свидетельства DEC-025 не подтверждает происхождение и байты файла")
 
 
 def validate_artifact_payloads(
@@ -233,6 +365,10 @@ def validate_artifact_payloads(
                 f"retrieval_events: {event['retrieval_id']}: "
                 "запланированные байты не совпадают с событием"
             )
+
+    _validate_reviewed_evidence_files(
+        project_root, artifacts, artifacts_by_id, retrieval_events, rights, blob_specs, payload_specs,
+    )
 
     # У свидетельства нет карточки артефакта. Путь восстанавливается по SHA-256 в основании.
     for right in rights.values():

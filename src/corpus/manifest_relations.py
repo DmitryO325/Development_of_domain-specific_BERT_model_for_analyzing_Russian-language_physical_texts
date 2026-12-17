@@ -25,6 +25,7 @@ from .manifest_types import (
     SNAPSHOT_REGISTRY_FILES,
     ManifestError,
 )
+from .reviewed_extraction_evidence import ReviewedStorageRights
 
 
 def validate_relations(
@@ -106,6 +107,10 @@ def validate_relations(
 
         if parent_id in by_artifact_id and (
             by_artifact_id[parent_id]["acquisition_status"] == "recorded"
+            and not (
+                artifact["representation"] in LOCAL_PDF_TEXT_METHODS
+                and artifact.get("extraction_method") in LOCAL_PDF_TEXT_METHODS.values()
+            )
         ):
             errors.append(
                 f"artifacts: {record_id}: производные от recorded "
@@ -118,7 +123,7 @@ def validate_relations(
             and artifact.get("extraction_method") in LOCAL_PDF_TEXT_METHODS.values()
         ):
             derivation_error = local_pdf_text_derivation_error(
-                artifact, by_artifact_id, records["retrieval_events"],
+                artifact, by_artifact_id, records["retrieval_events"], rights,
             )
 
             if derivation_error:
@@ -820,6 +825,102 @@ def _validate_condition_fulfilment_relations(
             current = graph[current]
 
 
+def _validate_reviewed_storage_decisions(
+    records: dict[str, dict[str, dict[str, Any]]],
+    active: dict[tuple[str, str, str], list[dict[str, Any]]],
+    errors: list[str],
+) -> None:
+    """Проверить отдельное решение о хранении PDF и исторический момент извлечения."""
+
+    parent_rights = {
+        right["scope_id"]: right["rights_record_id"] for right in records["rights"].values()
+        if right["rights_record_id"].startswith("right:reviewed-pdf:")
+    }
+
+    if not parent_rights:
+        return
+
+    decisions = records["operation_decisions"]
+    history: dict[str, list[dict[str, Any]]] = {}
+    permissions = ReviewedStorageRights(records["rights"], records["condition_fulfilments"])
+
+    for decision in decisions.values():
+        if decision["status"] == "allowed" and decision["operation"] == "storage":
+            for right_id in decision["rights_record_ids"]:
+                if not right_id.startswith(("right:reviewed-pdf:", "right:reviewed-text:")):
+                    continue
+
+                right = records["rights"].get(right_id)
+                if right is None:
+                    continue
+
+                checked = {
+                    item["condition"] for key in decision["condition_fulfilment_ids"]
+                    if (item := records["condition_fulfilments"].get(key)) is not None
+                    and item["subject_type"] == "artifact" and item["subject_id"] == right["scope_id"]
+                    and item["rights_record_id"] == right_id and item["evidence_sha256"] == right["rights_evidence_sha256"]
+                }
+                if checked != set(right["rights_conditions"]):
+                    errors.append(f"DEC-025: условия хранения {right_id} не подтверждены свидетельством этого файла")
+
+        if (
+            decision["subject_type"] == "artifact" and decision["subject_id"] in parent_rights
+            and decision["operation"] == "storage"
+        ):
+            history.setdefault(decision["subject_id"], []).append(decision)
+
+    for parent_id, right_id in parent_rights.items():
+        previous_operations = [("artifact", parent_id, "acquisition")]
+        parent = records["artifacts"].get(parent_id, {})
+
+        for event in parent.get("retrievals", []):
+            previous_operations.extend(
+                ("retrieval", event["retrieval_id"], operation) for operation in ("acquisition", "storage")
+            )
+
+        for key in previous_operations:
+            current = active.get(key, [])
+            if len(current) != 1 or current[0]["status"] != "unknown" or current[0]["supersedes_decision_id"]:
+                errors.append(f"DEC-025: исходное решение {key[2]} для {key[1]} должно остаться unknown")
+
+        # Начало разрешённого хранения требует новой записи с моментом фактической проверки.
+        storage = [item for item in history.get(parent_id, []) if right_id in item["rights_record_ids"]]
+        reviewed_at = datetime.fromisoformat(records["rights"][right_id]["created_at"])
+        work = records["works"].get(parent.get("work_id", ""))
+
+        if work is None or not permissions.permits(parent, work, right_id, reviewed_at) or not any(
+            item["status"] == "allowed" and decisions.get(item["supersedes_decision_id"], {}).get("status") == "unknown"
+            and datetime.fromisoformat(item["decision_at"]) == reviewed_at
+            for item in storage
+        ):
+            errors.append(f"DEC-025: отсутствует новое разрешающее решение хранения PDF {parent_id}")
+
+    for child in records["artifacts"].values():
+        child_rights = child["rights_record_ids"]
+        if not any(item.startswith("right:reviewed-text:") for item in child_rights):
+            continue
+
+        parent_id = f"artifact-record:{child['parent_artifact_id']}"
+        at = datetime.fromisoformat(child["created_at"])
+        known = [
+            item for item in history.get(parent_id, [])
+            if datetime.fromisoformat(item["decision_at"]) <= at and datetime.fromisoformat(item["created_at"]) <= at
+        ]
+        previous_ids = {item["supersedes_decision_id"] for item in known}
+        controlling = [item for item in known if item["decision_id"] not in previous_ids]
+        source_pdf = records["artifacts"].get(parent_id)
+        work = records["works"].get(child["work_id"])
+        parent_right = records["rights"].get(parent_rights.get(parent_id, ""))
+
+        if (
+            len(controlling) != 1 or controlling[0]["status"] != "allowed"
+            or parent_rights.get(parent_id) not in controlling[0]["rights_record_ids"]
+            or source_pdf is None or work is None or parent_right is None
+            or not permissions.permits(source_pdf, work, parent_right["rights_record_id"], at)
+        ):
+            errors.append(f"DEC-025: у TXT {child['artifact_record_id']} нет действовавшего решения хранения PDF")
+
+
 def validate_operation_decision_relations(
     records: dict[str, dict[str, dict[str, Any]]],
     errors: list[str],
@@ -964,10 +1065,12 @@ def validate_operation_decision_relations(
 
         active_by_key[decision["decision_key"]] = decision_id
 
+    decisions_by_subject = manifest_indexes.active_decisions_by_subject(decisions, superseded_decision_ids)
+    _validate_reviewed_storage_decisions(records, decisions_by_subject, errors)
+
     if not require_coverage:
         return
 
-    decisions_by_subject = manifest_indexes.active_decisions_by_subject(decisions, superseded_decision_ids)
     artifacts_by_id = {
         item["artifact_id"]: item for item in records["artifacts"].values()
         if item.get("artifact_id")
@@ -979,7 +1082,7 @@ def validate_operation_decision_relations(
         if (
             artifact["acquisition_status"] in {"rights_blocked", "ready", "retrieved", "recorded"}
             and not manifest_artifacts.is_local_pdf_text_derivative(
-                artifact, artifacts_by_id, records["retrieval_events"],
+                artifact, artifacts_by_id, records["retrieval_events"], rights,
             )
         ):
             operations.append("acquisition")

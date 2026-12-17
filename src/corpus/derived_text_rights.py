@@ -58,6 +58,12 @@ class DerivedTextApproval:
         default_factory=dict, repr=False, compare=False
     )
 
+    @property
+    def reviews_recorded_pdf(self) -> bool:
+        """Для согласования DEC-024 допустимы только ранее полученные PDF."""
+
+        return False
+
     def _records(self, store: ManifestStore, kind: str) -> list[dict[str, Any]]:
         """Повторно проверять схему только при изменении действительных байтов реестра."""
 
@@ -202,6 +208,12 @@ def load_derived_text_approval(
 
     approval_bytes = approval_path.read_bytes()
     approval = _json_object(approval_bytes, "согласие")
+
+    if approval.get("format_version") == "journal-derived-text-scope-approval-v2":
+        from .reviewed_text_extraction import load_reviewed_text_scope
+
+        return load_reviewed_text_scope(approval_path, project_root=root)
+
     expected = {
         "format_version": "journal-derived-text-scope-approval-v1",
         "decision_id": "DEC-024",
@@ -364,6 +376,12 @@ def attach_derived_storage(
     _require_storage_conditions(
         store, applicable, fulfilments, work, child, timestamp, required=False
     )
+
+    if scope.reviews_recorded_pdf:
+        from .reviewed_text_extraction import attach_reviewed_text_storage
+
+        return attach_reviewed_text_storage(result, scope, parent, store, at)
+
     right_id = _storage_right_id(scope, child)
     previous = [
         right
@@ -704,7 +722,8 @@ def _storage_right_id(scope: DerivedTextApproval, child: dict[str, Any]) -> str:
 
 
 def _build_storage_right(
-    right_id: str, child: dict[str, Any], at: str, digest: str
+    right_id: str, child: dict[str, Any], at: str, digest: str, *, decision_id: str = "DEC-024",
+    conditions: tuple[str, ...] = STORAGE_CONDITIONS,
 ) -> dict[str, Any]:
     """Создать условное хранение только одного уже вычисленного TXT."""
 
@@ -716,14 +735,14 @@ def _build_storage_right(
         "scope_id": child["artifact_record_id"],
         "operation": "storage",
         "status": "conditional",
-        "access_basis": "DEC-012 и DEC-024: проектное допущение только для закрытого хранения конкретного производного TXT; не разрешение издателя и не допуск к обучению.",
+        "access_basis": f"DEC-012 и {decision_id}: проектное допущение только для закрытого хранения конкретного производного TXT; не разрешение издателя и не допуск к обучению.",
         "basis_type": "lawful_access_research_assumption",
         "acquisition_method": None,
         "acquisition_scope": None,
         "terms_url": None,
         "rights_checked_at": _timestamp(at).date().isoformat(),
         "derivative_scope": None,
-        "rights_conditions": list(STORAGE_CONDITIONS),
+        "rights_conditions": list(conditions),
         "conditions_satisfied_at": None,
         "conditions_evidence_sha256": None,
         "rights_evidence_sha256": digest,
