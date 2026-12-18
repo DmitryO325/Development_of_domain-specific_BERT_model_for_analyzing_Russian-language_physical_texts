@@ -1,0 +1,178 @@
+{
+  "date": "2026-12-15",
+  "models": {
+    "mlm": {
+      "directory": "artifacts/experiments/physics_models_20261214/models/mlm",
+      "notebook": "notebooks/26_mlm_release.ipynb",
+      "files": {
+        "config.json": "9719ff699e2aa3499f9f04887047a124ef3d9f2cd70b1f5c999785537d589b08",
+        "model.safetensors": "1f87f30bc85c1d227c8007ba7617e89684a4e225940e7cc32b42e3fa9e4210c9",
+        "tokenizer.json": "00f1def03cf0db997f746c9386d78d46c3758c7de4abb7a969853431df54b5d8",
+        "tokenizer_config.json": "88b3c617eadb6283019b0abadb8fa387dd58a18d3560fa3836f3333eb5c62ea1"
+      },
+      "experiment_directory": "artifacts/experiments/mlm_physics_expanded_20261214/run_seed42/checkpoint_final",
+      "default_variant": "28-cd89e22bcc40",
+      "inference_notebook": "notebooks/27_models.ipynb",
+      "inference_sha256": "01666cbc586e0afdf32e3c5ab998a28361889f0c09a513bd52f5b44f7221d386",
+      "variants": {
+        "36-f56eca7b2413": {
+          "directory": "artifacts/experiments/physics_models_20261215/mlm/36-f56eca7b2413",
+          "notebook": "artifacts/experiments/physics_models_20261215/mlm/36-f56eca7b2413/inference.ipynb",
+          "files": {
+            "config.json": "9719ff699e2aa3499f9f04887047a124ef3d9f2cd70b1f5c999785537d589b08",
+            "inference.ipynb": "94e7ab4a145c4a0aa28d581ae064698c668eb7c35b6be675e08a0636b78da2fc",
+            "model.safetensors": "f56eca7b24137a58ee654ed72f8addac57261276f87e06db5cd33d52d72e4995",
+            "tokenizer.json": "00f1def03cf0db997f746c9386d78d46c3758c7de4abb7a969853431df54b5d8",
+            "tokenizer_config.json": "88b3c617eadb6283019b0abadb8fa387dd58a18d3560fa3836f3333eb5c62ea1"
+          },
+          "inference_sha256": "01666cbc586e0afdf32e3c5ab998a28361889f0c09a513bd52f5b44f7221d386",
+          "experiment_directory": "artifacts/experiments/mlm_improvement_20261215",
+          "source_notebook": "notebooks/36_mlm_checkpoint_mix.ipynb"
+        },
+        "28-cd89e22bcc40": {
+          "directory": "artifacts/experiments/physics_models_20261215/mlm/28-cd89e22bcc40",
+          "notebook": "artifacts/experiments/physics_models_20261215/mlm/28-cd89e22bcc40/inference.ipynb",
+          "files": {
+            "config.json": "9719ff699e2aa3499f9f04887047a124ef3d9f2cd70b1f5c999785537d589b08",
+            "model.safetensors": "cd89e22bcc40710322a29d2555007a331679637e4cb783bfe2e03918ec3a34fd",
+            "tokenizer.json": "00f1def03cf0db997f746c9386d78d46c3758c7de4abb7a969853431df54b5d8",
+            "tokenizer_config.json": "88b3c617eadb6283019b0abadb8fa387dd58a18d3560fa3836f3333eb5c62ea1",
+            "inference.ipynb": "94e7ab4a145c4a0aa28d581ae064698c668eb7c35b6be675e08a0636b78da2fc"
+          },
+          "inference_sha256": "01666cbc586e0afdf32e3c5ab998a28361889f0c09a513bd52f5b44f7221d386",
+          "experiment_directory": "artifacts/experiments/mlm_full_20261214_v1/checkpoint_final",
+          "source_notebook": "notebooks/28_mlm_full.ipynb"
+        }
+      }
+    },
+    "pacs": {
+      "directory": "artifacts/experiments/physics_models_20261214/models/pacs",
+      "notebook": "notebooks/23_pacs_release.ipynb",
+      "files": {
+        "model.joblib": "373432adad1abf9df1de23789c80d7d73804fa6feee7f5f928f744f8a4e05dd5"
+      },
+      "inference_sha256": "d01565b3c978df4ac727ae349844bd8dce1e79debefffe2cf1ef58dc86896d55",
+      "experiment_directory": "artifacts/experiments/pacs_release_20261214",
+      "expanded": {
+        "directory": "artifacts/experiments/physics_models_20261214/expanded/pacs",
+        "files": {
+          "model.joblib": "8b2e25a075a992e262dd4264513ae71fc1a22eb775214dd048b8bee6f9a74093"
+        },
+        "experiment_directory": "artifacts/experiments/pacs_all_20261214"
+      },
+      "default_variant": "initial",
+      "variants": {
+        "38-a420a9be5966": {
+          "directory": "artifacts/experiments/physics_models_20261215/pacs/38-a420a9be5966",
+          "notebook": "artifacts/experiments/physics_models_20261215/pacs/38-a420a9be5966/inference.ipynb",
+          "files": {
+            "selection.json": "8f1289459ebd3047d4f40e812fc2bf8e35878ef7b32d7d2b7b3ae725b102f614",
+            "model.joblib": "a420a9be5966a19e96c1ce679b91fbd10f3323296bc22b504d1e7c8b7e3b2310",
+            "inference.ipynb": "9ba0b8b3325eba4624bca1979f0228ba18656bc37e6c46b7e2bf1455eb8c0758"
+          },
+          "inference_sha256": "c86864ca58eb94071ef30a775072762687f59c368e3233b8af4c82021664e4b1",
+          "experiment_directory": "artifacts/experiments/pacs_augmentation_20261215",
+          "source_notebook": "notebooks/38_pacs_augmentation.ipynb"
+        }
+      }
+    },
+    "summary": {
+      "directory": "artifacts/experiments/physics_models_20261214/models/summary",
+      "notebook": "notebooks/24_summarization_release.ipynb",
+      "files": {
+        "ranker.joblib": "c2d7ef2a85f36f990d91d5fe97715e81c8a27015b9850d7efd71d2049b69c322",
+        "manifest.json": "fc289ac81f345b5eb11062f60fd242b5776e712c55bb466f5d00d686df795f90"
+      },
+      "inference_sha256": "5db2d286bf8a4c807bb7cae9bab9bad5f73238001e9fd4ec3bcb188b24c9fddb",
+      "experiment_directory": "artifacts/experiments/summarization_release_20261214",
+      "expanded": {
+        "directory": "artifacts/experiments/physics_models_20261214/expanded/summary",
+        "files": {
+          "ranker.joblib": "045c2ba2e8110d059c2b1c8a2edde7e8144c97999622cd14ccc34ad34ddc8969",
+          "manifest.json": "c8ac8ea2a0386346937f10005cfa24b71aaa878390196eae70fe893f20dcf6d5"
+        },
+        "experiment_directory": "artifacts/experiments/summarization_full_20261214"
+      },
+      "variants": {
+        "35-422ee57b1cec": {
+          "directory": "artifacts/experiments/physics_models_20261215/summary/35-422ee57b1cec",
+          "notebook": "artifacts/experiments/physics_models_20261215/summary/35-422ee57b1cec/inference.ipynb",
+          "files": {
+            "inference.ipynb": "5c6397befe0f0d5b9296b9d4eded3524e0f9c9c844cb736be47402461ab716b4",
+            "manifest.json": "d32d8530af3d27160ab4f7ee149e844e915fe02d4772f8afe9fc1d2b480a7560",
+            "model.joblib": "422ee57b1cec37e40e2574d20be5a16a3e6a6439f40a774a431b76ab5fdb2a69"
+          },
+          "inference_sha256": "76cd8188884ba663ebd64efe521694f41423b92be5b72af9f8e594a8badf2f50",
+          "experiment_directory": "artifacts/experiments/summarization_improvement_20261215",
+          "source_notebook": "notebooks/35_summarization_improvement.ipynb"
+        },
+        "37-e5d9b93742cd": {
+          "directory": "artifacts/experiments/physics_models_20261215/summary/37-e5d9b93742cd",
+          "notebook": "artifacts/experiments/physics_models_20261215/summary/37-e5d9b93742cd/inference.ipynb",
+          "files": {
+            "inference.ipynb": "5c6397befe0f0d5b9296b9d4eded3524e0f9c9c844cb736be47402461ab716b4",
+            "manifest.json": "6ea86f7f1a857e0045c19556ca08fd31c679b171441d43a93bad90c4714f49a2",
+            "model.joblib": "e5d9b93742cdb33160ef9b2470ae7a665f36dddf1f5645cf79d90b3df7cb407a"
+          },
+          "inference_sha256": "76cd8188884ba663ebd64efe521694f41423b92be5b72af9f8e594a8badf2f50",
+          "experiment_directory": "artifacts/experiments/summarization_growth_20261215",
+          "source_notebook": "notebooks/37_summarization_growth.ipynb"
+        },
+        "40-422ee57b1cec": {
+          "directory": "artifacts/experiments/physics_models_20261215/summary/40-422ee57b1cec",
+          "notebook": "artifacts/experiments/physics_models_20261215/summary/40-422ee57b1cec/inference.ipynb",
+          "files": {
+            "manifest.json": "d32d8530af3d27160ab4f7ee149e844e915fe02d4772f8afe9fc1d2b480a7560",
+            "settings.json": "774965b82a1e795c893ef3f8befab8e3f8e730f417ea0330a4161d218ed7ab57",
+            "model.joblib": "422ee57b1cec37e40e2574d20be5a16a3e6a6439f40a774a431b76ab5fdb2a69",
+            "inference.ipynb": "281d912857b893e13f207e0ca8554057144fd3ca26537c5dca400c0ec7b5f54d"
+          },
+          "inference_sha256": "45dad78208e383c4dae98ef0b23c0dbb83905ef0b694cbe74e06104bd65affc4",
+          "experiment_directory": "artifacts/experiments/summary_ranking_20261215",
+          "source_notebook": "notebooks/40_summary_ranking.ipynb"
+        }
+      },
+      "default_variant": "35-422ee57b1cec"
+    },
+    "keywords": {
+      "directory": "artifacts/experiments/physics_models_20261214/models/keywords",
+      "notebook": "notebooks/25_keyword_release.ipynb",
+      "files": {
+        "model.joblib": "bf91f64711844881b6f59fe24989945c757e8c9c17bddd5f3e8a96303448d4e5"
+      },
+      "inference_sha256": "a0ea8f5402d13d3a258ee5c2aad746b51970acd180457030669d564ce532e5ed",
+      "experiment_directory": "artifacts/experiments/keyword_release_20261214",
+      "expanded": {
+        "directory": "artifacts/experiments/physics_models_20261214/expanded/keywords",
+        "files": {
+          "model.joblib": "c30388dace92babf16da00afb87466f0f411c0895d68062196f35fead9e1d590"
+        },
+        "experiment_directory": "artifacts/experiments/keywords_all_20261214/with_mathnet_sgu"
+      },
+      "default_variant": "initial",
+      "variants": {
+        "34-57919f97004c": {
+          "directory": "artifacts/experiments/physics_models_20261215/keywords/34-57919f97004c",
+          "notebook": "artifacts/experiments/physics_models_20261215/keywords/34-57919f97004c/inference.ipynb",
+          "files": {
+            "inference.ipynb": "09131f8e841ad797ff6df7ff221e7e7b65921d3fff619187c82cd097e2dfb966",
+            "model.joblib": "57919f97004c0dba7c1e91d844125716f6ebdb616f51331641fbe14c98a68829"
+          },
+          "inference_sha256": "2250023c05d02dfb2c458624487fa13fc7aa243b6cf3ed320c0d8adaf2927f59",
+          "experiment_directory": "artifacts/experiments/keywords_improved_20261215",
+          "source_notebook": "notebooks/34_keyword_improvement.ipynb"
+        },
+        "39-4818d700058a": {
+          "directory": "artifacts/experiments/physics_models_20261215/keywords/39-4818d700058a",
+          "notebook": "notebooks/25_keyword_release.ipynb",
+          "files": {
+            "model.joblib": "4818d700058a876e8192badf775ab58c0f155886169927751035b996ab9f46f9"
+          },
+          "inference_sha256": "a0ea8f5402d13d3a258ee5c2aad746b51970acd180457030669d564ce532e5ed",
+          "experiment_directory": "artifacts/experiments/keyword_augmentation_20261215",
+          "source_notebook": "notebooks/39_keyword_augmentation.ipynb"
+        }
+      }
+    }
+  }
+}
