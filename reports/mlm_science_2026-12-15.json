@@ -1,0 +1,622 @@
+{
+  "experiment": 51,
+  "as_of": "2026-12-15",
+  "notebook": "notebooks/51_mlm_science_control.ipynb",
+  "description": "ОИЯИ. Пилотная проверка восстановления масок в научных аннотациях вне физики после одной эпохи на 13 462 статьях. Веса опыта 28.",
+  "formal_test": false,
+  "cohort": {
+    "all": 63,
+    "areas": {
+      "биология": 3,
+      "информатика": 18,
+      "математика": 12,
+      "медицина": 12,
+      "науки о Земле и окружающей среде": 9,
+      "химия": 8
+    },
+    "journals": 18,
+    "overlap": 0,
+    "positions": 7440,
+    "primary": 62,
+    "without_punctuation": 6623,
+    "initial_candidates": 123,
+    "preselection": {
+      "review": 31,
+      "keep": 63,
+      "exclude": 29
+    },
+    "borderline_physics": 1,
+    "excluded_from_future_blind_test": 63,
+    "journal_sizes_descending": [
+      16,
+      9,
+      5,
+      4,
+      4,
+      4,
+      4,
+      3,
+      2,
+      2,
+      2,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "area_source": "Область журнала из предварительного отбора от 4 декабря.",
+    "publication_year_range": [
+      2013,
+      2026
+    ]
+  },
+  "protocol": {
+    "primary": "Отбор 4 декабря без физической рубрики, без пересечений с обучением. Равный вес статьи.",
+    "metric": "Средняя парная разность ошибок по статьям. Относительное изменение perplexity = exp(Δ) − 1.",
+    "intervals": "Парный бутстрэп статей и отдельно целых журналов. Одна пара весов.",
+    "draw_seed": 48,
+    "draws": 5000,
+    "seeds": [
+      14721,
+      41201,
+      41202,
+      48203,
+      48204
+    ],
+    "max_tokens": 192,
+    "mask_fraction": 0.15,
+    "reference_margin": 0.02,
+    "python": "3.14.2",
+    "torch": "2.11.0"
+  },
+  "definitions": {
+    "comparison": "ruPhysBERT относительно ruSciBERT. Для ошибки и perplexity положительное изменение означает ухудшение.",
+    "no_punctuation": "Из подсчёта исключены ответы на знаки пунктуации. Модели видели те же маски.",
+    "positions": "Все предсказания по пяти маскам, включая повторения позиций.",
+    "ci95": "Процентили 2,5 и 97,5 для парных разностей. Для perplexity сначала переводим каждую разность в относительное изменение.",
+    "units": "Точность и относительные изменения приведены в долях. Средняя ошибка MLM выражена в натуральных логарифмах.",
+    "robustness": "Журналы выбирали целиком. При равном весе областей статьи выбирали внутри каждой области.",
+    "with_borderline": "Добавлена одна математическая статья с рубрикой «Физика».",
+    "no_markup": "Аннотации без тегов sub, sup, nobr, br и знака доллара.",
+    "untruncated": "Аннотации, целиком поместившиеся в 192 позиции вместе со специальными токенами."
+  },
+  "metrics": {
+    "by_area": {
+      "биология": {
+        "articles": 3,
+        "improved_articles": 0,
+        "journals": 2,
+        "loss": {
+          "change": 0.11659766906403501,
+          "ci95": [
+            0.07128369798552403,
+            0.2050307517145722
+          ],
+          "ruPhysBERT": 0.9598069326614728,
+          "ruSciBERT": 0.8432092635974376
+        },
+        "perplexity": {
+          "ci95": [
+            0.07388584190686782,
+            0.22756281404402715
+          ],
+          "relative_change": 0.12366725263676115
+        },
+        "positions": 420,
+        "top1": {
+          "change": -0.02619047619047617,
+          "ci95": [
+            -0.042857142857142816,
+            -0.014285714285714235
+          ],
+          "ruPhysBERT": 0.7833333333333333,
+          "ruSciBERT": 0.8095238095238094
+        },
+        "top5": {
+          "change": -0.0357142857142857,
+          "ci95": [
+            -0.06428571428571428,
+            -0.021428571428571352
+          ],
+          "ruPhysBERT": 0.8976190476190476,
+          "ruSciBERT": 0.9333333333333332
+        }
+      },
+      "информатика": {
+        "articles": 18,
+        "improved_articles": 4,
+        "journals": 3,
+        "loss": {
+          "change": 0.053419797519810935,
+          "ci95": [
+            0.0024247393134770923,
+            0.10502125405101212
+          ],
+          "ruPhysBERT": 1.6812393699452444,
+          "ruSciBERT": 1.6278195724254332
+        },
+        "perplexity": {
+          "ci95": [
+            0.0024276819425428637,
+            0.11073421770687078
+          ],
+          "relative_change": 0.054872384993240625
+        },
+        "positions": 1975,
+        "top1": {
+          "change": 0.003776963776963781,
+          "ci95": [
+            -0.010535650691900685,
+            0.019286121286121276
+          ],
+          "ruPhysBERT": 0.6385850542372281,
+          "ruSciBERT": 0.6348080904602643
+        },
+        "top5": {
+          "change": -0.011811284528675834,
+          "ci95": [
+            -0.018975030303834666,
+            -0.0041928485162180795
+          ],
+          "ruPhysBERT": 0.8179478774043992,
+          "ruSciBERT": 0.829759161933075
+        }
+      },
+      "математика": {
+        "articles": 12,
+        "improved_articles": 1,
+        "journals": 4,
+        "loss": {
+          "change": 0.06721932360238425,
+          "ci95": [
+            0.03230152408183337,
+            0.09516787830858177
+          ],
+          "ruPhysBERT": 1.42492195048425,
+          "ruSciBERT": 1.357702626881866
+        },
+        "perplexity": {
+          "ci95": [
+            0.032828881147427436,
+            0.09984347949182186
+          ],
+          "relative_change": 0.06953002563084296
+        },
+        "positions": 1255,
+        "top1": {
+          "change": -0.014634462759462749,
+          "ci95": [
+            -0.027382726648351646,
+            -0.00210523504273504
+          ],
+          "ruPhysBERT": 0.718317612942613,
+          "ruSciBERT": 0.7329520757020757
+        },
+        "top5": {
+          "change": -0.00939087301587301,
+          "ci95": [
+            -0.018988492063492048,
+            -0.000515773809523811
+          ],
+          "ruPhysBERT": 0.8498876678876678,
+          "ruSciBERT": 0.8592785409035409
+        }
+      },
+      "медицина": {
+        "articles": 12,
+        "improved_articles": 3,
+        "journals": 3,
+        "loss": {
+          "change": 0.09354097647333282,
+          "ci95": [
+            0.04665750105507037,
+            0.13800939652422153
+          ],
+          "ruPhysBERT": 1.464374480748223,
+          "ruSciBERT": 1.3708335042748905
+        },
+        "perplexity": {
+          "ci95": [
+            0.04776308995788912,
+            0.1479863373709434
+          ],
+          "relative_change": 0.09805559686533823
+        },
+        "positions": 1560,
+        "top1": {
+          "change": -0.01705973601561836,
+          "ci95": [
+            -0.02823973187759951,
+            -0.004633477633477638
+          ],
+          "ruPhysBERT": 0.6973320813173755,
+          "ruSciBERT": 0.7143918173329938
+        },
+        "top5": {
+          "change": -0.013665690518631701,
+          "ci95": [
+            -0.023353377259994916,
+            -0.002720231729055271
+          ],
+          "ruPhysBERT": 0.8540585052202699,
+          "ruSciBERT": 0.8677241957389015
+        }
+      },
+      "науки о Земле и окружающей среде": {
+        "articles": 9,
+        "improved_articles": 2,
+        "journals": 3,
+        "loss": {
+          "change": 0.03921323849360968,
+          "ci95": [
+            0.0043806822476931545,
+            0.07120383714016923
+          ],
+          "ruPhysBERT": 1.0915236177148961,
+          "ruSciBERT": 1.0523103792212865
+        },
+        "perplexity": {
+          "ci95": [
+            0.0043902914743223125,
+            0.0738000846083371
+          ],
+          "relative_change": 0.03999222638299412
+        },
+        "positions": 1210,
+        "top1": {
+          "change": 0.0043823326432022025,
+          "ci95": [
+            -0.012698412698412702,
+            0.019875776397515525
+          ],
+          "ruPhysBERT": 0.7606970324361629,
+          "ruSciBERT": 0.7563146997929606
+        },
+        "top5": {
+          "change": -0.014182194616977216,
+          "ci95": [
+            -0.02291235334713594,
+            -0.005106970324361619
+          ],
+          "ruPhysBERT": 0.8844030365769496,
+          "ruSciBERT": 0.8985852311939269
+        }
+      },
+      "химия": {
+        "articles": 8,
+        "improved_articles": 0,
+        "journals": 3,
+        "loss": {
+          "change": 0.07469159985823873,
+          "ci95": [
+            0.05706782913598317,
+            0.09286114416044489
+          ],
+          "ruPhysBERT": 1.0921373442859283,
+          "ruSciBERT": 1.0174457444276896
+        },
+        "perplexity": {
+          "ci95": [
+            0.05872762054388744,
+            0.09730935687701128
+          ],
+          "relative_change": 0.07755178251355718
+        },
+        "positions": 1020,
+        "top1": {
+          "change": -0.01718749999999998,
+          "ci95": [
+            -0.02946428571428568,
+            -0.005803571428571408
+          ],
+          "ruPhysBERT": 0.7614732142857144,
+          "ruSciBERT": 0.7786607142857143
+        },
+        "top5": {
+          "change": -0.0050446428571428725,
+          "ci95": [
+            -0.011964285714285719,
+            0.002232142857142849
+          ],
+          "ruPhysBERT": 0.8996428571428572,
+          "ruSciBERT": 0.9046875
+        }
+      }
+    },
+    "no_markup": {
+      "articles": 37,
+      "improved_articles": 7,
+      "journals": 14,
+      "loss": {
+        "change": 0.06306338305279904,
+        "ci95": [
+          0.0325551898634956,
+          0.09268274986719226
+        ],
+        "ruPhysBERT": 1.460071618142519,
+        "ruSciBERT": 1.39700823508972
+      },
+      "perplexity": {
+        "ci95": [
+          0.03309090771687917,
+          0.0971136206349529
+        ],
+        "relative_change": 0.06509434602305954
+      },
+      "positions": 4290,
+      "top1": {
+        "change": -0.002329298590168145,
+        "ci95": [
+          -0.011402690249429371,
+          0.007690334151747202
+        ],
+        "ruPhysBERT": 0.6927865667430885,
+        "ruSciBERT": 0.6951158653332566
+      },
+      "top5": {
+        "change": -0.012715233845668633,
+        "ci95": [
+          -0.017827565354739273,
+          -0.007453277147842376
+        ],
+        "ruPhysBERT": 0.8464610608741043,
+        "ruSciBERT": 0.8591762947197731
+      }
+    },
+    "no_punctuation": {
+      "articles": 62,
+      "improved_articles": 8,
+      "journals": 18,
+      "loss": {
+        "change": 0.08674538562636357,
+        "ci95": [
+          0.0667056128416412,
+          0.10703975314051703
+        ],
+        "ruPhysBERT": 1.515380104981578,
+        "ruSciBERT": 1.4286347193552147
+      },
+      "perplexity": {
+        "ci95": [
+          0.06898073767528681,
+          0.11297849799118923
+        ],
+        "relative_change": 0.09061895710105469
+      },
+      "positions": 6623,
+      "top1": {
+        "change": -0.010605431152954805,
+        "ci95": [
+          -0.01696605728383771,
+          -0.0038700032909035477
+        ],
+        "ruPhysBERT": 0.6814207463422293,
+        "ruSciBERT": 0.692026177495184
+      },
+      "top5": {
+        "change": -0.014782785370447983,
+        "ci95": [
+          -0.019323048596369807,
+          -0.010254584239989368
+        ],
+        "ruPhysBERT": 0.8403597914561723,
+        "ruSciBERT": 0.8551425768266202
+      }
+    },
+    "primary": {
+      "articles": 62,
+      "improved_articles": 10,
+      "journals": 18,
+      "loss": {
+        "change": 0.06759556304460813,
+        "ci95": [
+          0.04694750231168462,
+          0.08753410848712333
+        ],
+        "ruPhysBERT": 1.3931306120243547,
+        "ruSciBERT": 1.3255350489797462
+      },
+      "perplexity": {
+        "ci95": [
+          0.048066986546302,
+          0.09147949252574349
+        ],
+        "relative_change": 0.06993250071988177
+      },
+      "positions": 7440,
+      "top1": {
+        "change": -0.00788670116287474,
+        "ci95": [
+          -0.014291288895632595,
+          -0.0010096739304545003
+        ],
+        "ruPhysBERT": 0.7059739728000184,
+        "ruSciBERT": 0.7138606739628932
+      },
+      "top5": {
+        "change": -0.01232938121746801,
+        "ci95": [
+          -0.01658745170468368,
+          -0.008170750952599093
+        ],
+        "ruPhysBERT": 0.855161987093016,
+        "ruSciBERT": 0.8674913683104838
+      }
+    },
+    "robustness": {
+      "equal_areas": {
+        "ci95": [
+          0.05768699733505678,
+          0.09736310228176978
+        ],
+        "relative_change": 0.07692931808535564
+      },
+      "equal_journals": {
+        "ci95": [
+          0.05719923569166019,
+          0.11334629884028263
+        ],
+        "relative_change": 0.08446733244607932
+      },
+      "journal_bootstrap": {
+        "ci95": [
+          0.0482765942429989,
+          0.10052394410713672
+        ],
+        "relative_change": 0.06993250071988177
+      },
+      "omit_one_journal_range": [
+        0.059192223589437855,
+        0.080667940673161
+      ]
+    },
+    "robustness_no_punctuation": {
+      "equal_areas": {
+        "ci95": [
+          0.07871955387149465,
+          0.11955092234278379
+        ],
+        "relative_change": 0.09914953106498756
+      },
+      "equal_journals": {
+        "ci95": [
+          0.07920104792578037,
+          0.13961223729875233
+        ],
+        "relative_change": 0.10784274150242576
+      },
+      "journal_bootstrap": {
+        "ci95": [
+          0.07077204811415998,
+          0.11917267140971828
+        ],
+        "relative_change": 0.09061895710105469
+      },
+      "omit_one_journal_range": [
+        0.08057934796127608,
+        0.09864241397032061
+      ]
+    },
+    "untruncated": {
+      "articles": 30,
+      "improved_articles": 4,
+      "journals": 11,
+      "loss": {
+        "change": 0.07325338214230742,
+        "ci95": [
+          0.042338967461964,
+          0.10392465898571206
+        ],
+        "ruPhysBERT": 1.5409683967434225,
+        "ruSciBERT": 1.467715014601115
+      },
+      "perplexity": {
+        "ci95": [
+          0.04324804610879672,
+          0.10951686036037611
+        ],
+        "relative_change": 0.07600314235790954
+      },
+      "positions": 2960,
+      "top1": {
+        "change": -0.008918230022322086,
+        "ci95": [
+          -0.01882377988096019,
+          0.000890139976178992
+        ],
+        "ruPhysBERT": 0.6809176390248002,
+        "ruSciBERT": 0.6898358690471222
+      },
+      "top5": {
+        "change": -0.012385483087529126,
+        "ci95": [
+          -0.017343850873834908,
+          -0.006973826662113101
+        ],
+        "ruPhysBERT": 0.8385252495160425,
+        "ruSciBERT": 0.8509107326035715
+      }
+    },
+    "with_borderline": {
+      "articles": 63,
+      "improved_articles": 11,
+      "journals": 18,
+      "loss": {
+        "change": 0.06596515250625942,
+        "ci95": [
+          0.045092493734447896,
+          0.08588733453455476
+        ],
+        "ruPhysBERT": 1.3939293124299335,
+        "ruSciBERT": 1.3279641599236744
+      },
+      "perplexity": {
+        "ci95": [
+          0.04612461540756291,
+          0.08968355170027344
+        ],
+        "relative_change": 0.06818949279074522
+      },
+      "positions": 7530,
+      "top1": {
+        "change": -0.007408781744063675,
+        "ci95": [
+          -0.013874065079958081,
+          -0.0002456977507960811
+        ],
+        "ruPhysBERT": 0.7060555146779722,
+        "ruSciBERT": 0.7134642964220359
+      },
+      "top5": {
+        "change": -0.012133676753698676,
+        "ci95": [
+          -0.016394657270191605,
+          -0.007895503334944336
+        ],
+        "ruPhysBERT": 0.854815500525402,
+        "ruSciBERT": 0.8669491772791006
+      }
+    }
+  },
+  "perplexity_from_mean_loss": {
+    "primary": {
+      "ruSciBERT": 3.7641988470461167,
+      "ruPhysBERT": 4.027438685626949
+    },
+    "no_punctuation": {
+      "ruSciBERT": 4.172997987553705,
+      "ruPhysBERT": 4.551150713170621
+    }
+  },
+  "interpretation": "На 52 из 62 работ ошибка выросла. Ухудшение видно и без пунктуации. Выборка неравномерна, проверена одна пара весов. Масштаб забывания на полных текстах не установлен.",
+  "sha256": {
+    "notebooks/51_mlm_science_control.ipynb": "3fa013bbed68f3df0ea63396cc35fe4f17382d8f1f45f4c2269804cd8e7eea14",
+    "artifacts/experiments/keywords_all_20261214/with_mathnet_sgu/dataset.jsonl": "e24046a540c4c54e927b4d3c8aa24f49fe734718360bd632517e7b7ac8acc3f5",
+    "artifacts/experiments/mlm_full_20261214_v1/articles.json": "6a17c5aa9488ae572e1d36ee70aa5682d92f94f9306b55cb6c0cc433491c77a7",
+    "artifacts/experiments/mlm_full_20261214_v1/checkpoint_final/model.safetensors": "cd89e22bcc40710322a29d2555007a331679637e4cb783bfe2e03918ec3a34fd",
+    "artifacts/experiments/mlm_full_20261214_v1/checkpoint_final/tokenizer.json": "00f1def03cf0db997f746c9386d78d46c3758c7de4abb7a969853431df54b5d8",
+    "artifacts/experiments/mlm_sgu_20261215/inventory.json": "6f26809f897481da7720b7020ee71117c3dae89345ad758091b495ee177fa8a9",
+    "artifacts/experiments/pacs_text_comparison_20261214/local_inputs.jsonl": "51733191571f6bcb286e970a0f9268e2086a2cf38fec71fb6a6ffb4278c02190",
+    "data/processed/experiments/mlm_external_abstracts_20261203_v1/dataset.jsonl": "8f5c058cda9c61d6168d422f24772b0f428d1830bcfdadadb5ce54cd435d65e0",
+    "data/processed/experiments/mlm_training_reserves_20261214_v1/reserved_work_ids.jsonl": "de0b06725090d1e262caa46b98b456c1e2620be42b0a0c90a185bcd35a535dbe",
+    "data/processed/experiments/pacs_multilabel_20261214_v1/input/works.jsonl": "2958e7a709d1ff36c2be48cb0e6fdedd4337616c83564893f7637a5f894386de",
+    "data/processed/experiments/science_control_candidates_20261203_v1/candidates.jsonl": "361c737e70a6a7b93453242d4b9d2cc44bd28eef6f7c61c6012b3e2effeb3588",
+    "data/processed/experiments/science_control_screen_20261204_v1/review.jsonl": "c7418ca5a11e409bdf8e5cb0c3e5cbf0c7bce0711bed4abb62a55b3604ec262c",
+    "manifests/imports/jinr_api/snapshots/metadata_20261206_v1/run.json": "10d64e26d2883bb57700a3fd70a0040ca3e1278f1f44d829b1e087d82454c9f8",
+    "ruSciBERT/pytorch_model.bin": "4fe0aa4316b1fedf1e213ff8688266af3ea79f8fd99884945c0be9c5984b89c1",
+    "data/processed/experiments/mlm_physics_expanded_20261214_v1/release/candidates.jsonl": "31e34908a1040aab9ad782c0fbbe9e3a986e0ed344b12a4361bf32d190bf365d",
+    "data/processed/experiments/mlm_physics_expanded_20261214_wave2_v1/release/candidates.jsonl": "7d30613e6843d70301003c02ece1bdd562f3766d3a0637e2d6f87469c061b17d",
+    "data/processed/experiments/mlm_physics_expanded_20261214_wave3_v1/release/candidates.jsonl": "a57176af8c572ad6f6898c50cb94b8560e72ee3de84312da5e50a085f9846253",
+    "data/processed/experiments/mlm_physics_expanded_20261214_wave4_v1/release/candidates.jsonl": "95d7ba6ddb5de14fb080df09b3862f0d1b348183ceb90df0699694f7025a2722",
+    "artifacts/experiments/mlm_science_20261215/protocol.json": "8091be37062e57a9a38e836f544cb68f2bf3287e86ca745cd2c34a4b8a00cde6",
+    "artifacts/experiments/mlm_science_20261215/metrics.json": "9a21dd9e91bdf71d2db488fac915bcf68967e0018bcba9290cbf39253f0da4d5",
+    "artifacts/experiments/mlm_science_20261215/ruSciBERT.npz": "d3a54ae457eae4b3473a50b1f328f5a56cab3c0292f6a3b7e0a95044eb4d3a53",
+    "artifacts/experiments/mlm_science_20261215/ruPhysBERT.npz": "2c5608d85a5ccecc1fefc8a27516e28a209d4efef16bfe0a0d6746eefc0ec227",
+    "artifacts/experiments/mlm_science_20261215/inputs.npz": "f8e6af9244d20089c41db17692038110c01b13e2fdb43d5a1330a7b9db3f183c",
+    "artifacts/experiments/mlm_science_20261215/inventory.json": "aa33c3332ca94c51af323c571bf65e309c682a147874f12444e62660d9c22bc9",
+    "artifacts/experiments/mlm_science_20261215/order.json": "b019469009f2c5884f9aa818003fe81762ac20c8ddb310f358a1ff5789f34a92"
+  }
+}
