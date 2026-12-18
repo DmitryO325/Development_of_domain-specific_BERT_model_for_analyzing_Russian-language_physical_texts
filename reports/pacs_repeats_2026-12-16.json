@@ -1,0 +1,2617 @@
+{
+  "date": "2026-12-16",
+  "scope": "Повтор сравнения из опытов 46 и 47 на выборке 44. Варианты классификатора PACS, исходные MLM-веса фиксированы.",
+  "parameters": {
+    "date": "2026-12-16",
+    "source": "46_pacs_encoders.ipynb",
+    "notebook_sha256": "43071aeb493490b08bcf037af0ba1df7edd39b4100d0019beebb776511071658",
+    "seeds": [
+      42,
+      137,
+      2026
+    ],
+    "original_seed": 42,
+    "dataset": "1dc6b59b9819a1c001d310595c9510878938e4d7d41b024e7895f226ee4536e3",
+    "comparison": "Одни и те же выпуски. Меняем только начальное значение генератора и сохраняем каждый вариант отдельно. Основной расчёт по всем трём парам. Выбор лучшей эпохи и порогов только по валидации в каждом запуске.",
+    "new_runs": 8,
+    "metrics": [
+      "macro-F1",
+      "micro-F1",
+      "exact_match"
+    ],
+    "groups": [
+      "test",
+      "ufn"
+    ],
+    "device": "mps"
+  },
+  "spec_seed_42": {
+    "sci_bce": {
+      "dataset": "1dc6b59b9819a1c001d310595c9510878938e4d7d41b024e7895f226ee4536e3",
+      "name": "sci_bce",
+      "gamma": 0,
+      "max_length": 128,
+      "epochs": 3,
+      "batch": 24,
+      "seed": 42,
+      "lr": 2e-05,
+      "head_lr": 0.0005,
+      "weight_decay": 0.01,
+      "source_sha256": "4fe0aa4316b1fedf1e213ff8688266af3ea79f8fd99884945c0be9c5984b89c1",
+      "classes": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "positive_weights": [
+        2.2353819618439763,
+        3.0,
+        3.0,
+        2.9872826896730587,
+        2.430663943962753,
+        3.0,
+        1.386460258295414,
+        1.0,
+        2.6605473866657996,
+        3.0
+      ]
+    },
+    "phys_bce": {
+      "dataset": "1dc6b59b9819a1c001d310595c9510878938e4d7d41b024e7895f226ee4536e3",
+      "name": "phys_bce",
+      "gamma": 0,
+      "max_length": 128,
+      "epochs": 3,
+      "batch": 24,
+      "seed": 42,
+      "lr": 2e-05,
+      "head_lr": 0.0005,
+      "weight_decay": 0.01,
+      "source_sha256": "cd89e22bcc40710322a29d2555007a331679637e4cb783bfe2e03918ec3a34fd",
+      "classes": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "positive_weights": [
+        2.2353819618439763,
+        3.0,
+        3.0,
+        2.9872826896730587,
+        2.430663943962753,
+        3.0,
+        1.386460258295414,
+        1.0,
+        2.6605473866657996,
+        3.0
+      ]
+    },
+    "sci_focal": {
+      "dataset": "1dc6b59b9819a1c001d310595c9510878938e4d7d41b024e7895f226ee4536e3",
+      "name": "sci_focal",
+      "gamma": 2,
+      "max_length": 128,
+      "epochs": 3,
+      "batch": 24,
+      "seed": 42,
+      "lr": 2e-05,
+      "head_lr": 0.0005,
+      "weight_decay": 0.01,
+      "source_sha256": "4fe0aa4316b1fedf1e213ff8688266af3ea79f8fd99884945c0be9c5984b89c1",
+      "classes": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "positive_weights": [
+        2.2353819618439763,
+        3.0,
+        3.0,
+        2.9872826896730587,
+        2.430663943962753,
+        3.0,
+        1.386460258295414,
+        1.0,
+        2.6605473866657996,
+        3.0
+      ]
+    },
+    "phys_focal": {
+      "dataset": "1dc6b59b9819a1c001d310595c9510878938e4d7d41b024e7895f226ee4536e3",
+      "name": "phys_focal",
+      "gamma": 2,
+      "max_length": 128,
+      "epochs": 3,
+      "batch": 24,
+      "seed": 42,
+      "lr": 2e-05,
+      "head_lr": 0.0005,
+      "weight_decay": 0.01,
+      "source_sha256": "cd89e22bcc40710322a29d2555007a331679637e4cb783bfe2e03918ec3a34fd",
+      "classes": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "positive_weights": [
+        2.2353819618439763,
+        3.0,
+        3.0,
+        2.9872826896730587,
+        2.430663943962753,
+        3.0,
+        1.386460258295414,
+        1.0,
+        2.6605473866657996,
+        3.0
+      ]
+    }
+  },
+  "definitions": {
+    "splits": "dev — валидация, test — три журнала вместе, ufn — отдельная оценка. jetp_ru, ioffe_ftt_ru и tmf_ru входят в test.",
+    "prediction": "Группы с неотрицательным отступом от порога. При пустом наборе выбираем наибольший отступ.",
+    "macro_f1": "Среднее F1 по десяти группам, ноль при отсутствии истинной и предсказанной группы.",
+    "micro_f1": "F1 по всем решениям о наличии группы.",
+    "exact": "Доля статей с полным совпадением множества групп.",
+    "paired_delta": "ruPhysBERT минус ruSciBERT для совпадающих начальных значений генератора.",
+    "single": "Ровно одна эталонная группа.",
+    "multi": "Две и более эталонные группы.",
+    "sd": "Выборочное стандартное отклонение по трём запускам. Значения приведены в порядке 42, 137, 2026."
+  },
+  "limitations": "Одно обучение MLM, одни выпуски, уже использованные при анализе. Повторы проверяют устойчивость дообучения классификатора. Три значения не дают надёжной оценки общей неопределённости.",
+  "runs": {
+    "42": {
+      "sci_bce": {
+        "epoch": 3,
+        "elapsed_seconds": 115.36186787497718,
+        "measurements": {
+          "dev": {
+            "macro_f1": 0.526480812327027,
+            "micro_f1": 0.6457268078889701,
+            "exact": 0.38235294117647056,
+            "correct": 156,
+            "single": 215,
+            "multi": 193,
+            "correct_single": 119,
+            "correct_multi": 37,
+            "too_few": 59,
+            "too_many": 131,
+            "n": 408
+          },
+          "test": {
+            "macro_f1": 0.4287526302273614,
+            "micro_f1": 0.5877976190476191,
+            "exact": 0.3324538258575198,
+            "correct": 126,
+            "single": 178,
+            "multi": 201,
+            "correct_single": 97,
+            "correct_multi": 29,
+            "too_few": 64,
+            "too_many": 137,
+            "n": 379
+          },
+          "ufn": {
+            "macro_f1": 0.5581580295147913,
+            "micro_f1": 0.6034119225608587,
+            "exact": 0.22254127781765973,
+            "correct": 310,
+            "single": 543,
+            "multi": 850,
+            "correct_single": 192,
+            "correct_multi": 118,
+            "too_few": 380,
+            "too_many": 476,
+            "n": 1393
+          },
+          "jetp_ru": {
+            "macro_f1": 0.31280693434572016,
+            "micro_f1": 0.37666666666666665,
+            "exact": 0.03076923076923077,
+            "correct": 4,
+            "single": 25,
+            "multi": 105,
+            "correct_single": 0,
+            "correct_multi": 4,
+            "too_few": 20,
+            "too_many": 76,
+            "n": 130
+          },
+          "ioffe_ftt_ru": {
+            "macro_f1": 0.23791024236807373,
+            "micro_f1": 0.7605633802816901,
+            "exact": 0.5023474178403756,
+            "correct": 107,
+            "single": 127,
+            "multi": 86,
+            "correct_single": 84,
+            "correct_multi": 23,
+            "too_few": 39,
+            "too_many": 48,
+            "n": 213
+          },
+          "tmf_ru": {
+            "macro_f1": 0.2219964349376114,
+            "micro_f1": 0.7428571428571429,
+            "exact": 0.4166666666666667,
+            "correct": 15,
+            "single": 26,
+            "multi": 10,
+            "correct_single": 13,
+            "correct_multi": 2,
+            "too_few": 5,
+            "too_many": 13,
+            "n": 36
+          }
+        }
+      },
+      "phys_bce": {
+        "epoch": 3,
+        "elapsed_seconds": 113.61675766599365,
+        "measurements": {
+          "dev": {
+            "macro_f1": 0.5350808857376059,
+            "micro_f1": 0.6811481768813034,
+            "exact": 0.4411764705882353,
+            "correct": 180,
+            "single": 215,
+            "multi": 193,
+            "correct_single": 139,
+            "correct_multi": 41,
+            "too_few": 81,
+            "too_many": 100,
+            "n": 408
+          },
+          "test": {
+            "macro_f1": 0.45618259190361315,
+            "micro_f1": 0.6174603174603175,
+            "exact": 0.35092348284960423,
+            "correct": 133,
+            "single": 178,
+            "multi": 201,
+            "correct_single": 100,
+            "correct_multi": 33,
+            "too_few": 76,
+            "too_many": 103,
+            "n": 379
+          },
+          "ufn": {
+            "macro_f1": 0.556343700173084,
+            "micro_f1": 0.6022564102564103,
+            "exact": 0.24838478104809764,
+            "correct": 346,
+            "single": 543,
+            "multi": 850,
+            "correct_single": 229,
+            "correct_multi": 117,
+            "too_few": 459,
+            "too_many": 340,
+            "n": 1393
+          },
+          "jetp_ru": {
+            "macro_f1": 0.35441323659472485,
+            "micro_f1": 0.4200743494423792,
+            "exact": 0.05384615384615385,
+            "correct": 7,
+            "single": 25,
+            "multi": 105,
+            "correct_single": 1,
+            "correct_multi": 6,
+            "too_few": 25,
+            "too_many": 49,
+            "n": 130
+          },
+          "ioffe_ftt_ru": {
+            "macro_f1": 0.2361481813205951,
+            "micro_f1": 0.7669902912621359,
+            "exact": 0.5258215962441315,
+            "correct": 112,
+            "single": 127,
+            "multi": 86,
+            "correct_single": 88,
+            "correct_multi": 24,
+            "too_few": 46,
+            "too_many": 39,
+            "n": 213
+          },
+          "tmf_ru": {
+            "macro_f1": 0.1907683647621728,
+            "micro_f1": 0.75,
+            "exact": 0.3888888888888889,
+            "correct": 14,
+            "single": 26,
+            "multi": 10,
+            "correct_single": 11,
+            "correct_multi": 3,
+            "too_few": 5,
+            "too_many": 15,
+            "n": 36
+          }
+        }
+      },
+      "sci_focal": {
+        "epoch": 2,
+        "elapsed_seconds": 114.185447917087,
+        "measurements": {
+          "dev": {
+            "macro_f1": 0.5321064881365448,
+            "micro_f1": 0.6599732262382865,
+            "exact": 0.35784313725490197,
+            "correct": 146,
+            "single": 215,
+            "multi": 193,
+            "correct_single": 104,
+            "correct_multi": 42,
+            "too_few": 35,
+            "too_many": 196,
+            "n": 408
+          },
+          "test": {
+            "macro_f1": 0.4545390678391457,
+            "micro_f1": 0.602608098833219,
+            "exact": 0.2849604221635884,
+            "correct": 108,
+            "single": 178,
+            "multi": 201,
+            "correct_single": 70,
+            "correct_multi": 38,
+            "too_few": 46,
+            "too_many": 190,
+            "n": 379
+          },
+          "ufn": {
+            "macro_f1": 0.5764761159801666,
+            "micro_f1": 0.5951107715813598,
+            "exact": 0.21608040201005024,
+            "correct": 301,
+            "single": 543,
+            "multi": 850,
+            "correct_single": 173,
+            "correct_multi": 128,
+            "too_few": 367,
+            "too_many": 480,
+            "n": 1393
+          },
+          "jetp_ru": {
+            "macro_f1": 0.3829992770505314,
+            "micro_f1": 0.4374057315233786,
+            "exact": 0.06923076923076923,
+            "correct": 9,
+            "single": 25,
+            "multi": 105,
+            "correct_single": 0,
+            "correct_multi": 9,
+            "too_few": 10,
+            "too_many": 100,
+            "n": 130
+          },
+          "ioffe_ftt_ru": {
+            "macro_f1": 0.2596255363101859,
+            "micro_f1": 0.7426900584795322,
+            "exact": 0.39906103286384975,
+            "correct": 85,
+            "single": 127,
+            "multi": 86,
+            "correct_single": 60,
+            "correct_multi": 25,
+            "too_few": 32,
+            "too_many": 75,
+            "n": 213
+          },
+          "tmf_ru": {
+            "macro_f1": 0.24095022624434392,
+            "micro_f1": 0.7272727272727273,
+            "exact": 0.3888888888888889,
+            "correct": 14,
+            "single": 26,
+            "multi": 10,
+            "correct_single": 10,
+            "correct_multi": 4,
+            "too_few": 4,
+            "too_many": 15,
+            "n": 36
+          }
+        }
+      },
+      "phys_focal": {
+        "epoch": 2,
+        "elapsed_seconds": 113.53270283294842,
+        "measurements": {
+          "dev": {
+            "macro_f1": 0.5431381700495663,
+            "micro_f1": 0.6870990734141126,
+            "exact": 0.42892156862745096,
+            "correct": 175,
+            "single": 215,
+            "multi": 193,
+            "correct_single": 131,
+            "correct_multi": 44,
+            "too_few": 55,
+            "too_many": 150,
+            "n": 408
+          },
+          "test": {
+            "macro_f1": 0.4204226790164151,
+            "micro_f1": 0.6122448979591837,
+            "exact": 0.3245382585751979,
+            "correct": 123,
+            "single": 178,
+            "multi": 201,
+            "correct_single": 90,
+            "correct_multi": 33,
+            "too_few": 56,
+            "too_many": 151,
+            "n": 379
+          },
+          "ufn": {
+            "macro_f1": 0.5388515190682324,
+            "micro_f1": 0.5846277990720193,
+            "exact": 0.2383345297918162,
+            "correct": 332,
+            "single": 543,
+            "multi": 850,
+            "correct_single": 207,
+            "correct_multi": 125,
+            "too_few": 437,
+            "too_many": 362,
+            "n": 1393
+          },
+          "jetp_ru": {
+            "macro_f1": 0.3355766956821287,
+            "micro_f1": 0.4326923076923077,
+            "exact": 0.046153846153846156,
+            "correct": 6,
+            "single": 25,
+            "multi": 105,
+            "correct_single": 0,
+            "correct_multi": 6,
+            "too_few": 10,
+            "too_many": 88,
+            "n": 130
+          },
+          "ioffe_ftt_ru": {
+            "macro_f1": 0.2581525249402803,
+            "micro_f1": 0.7666151468315301,
+            "exact": 0.4835680751173709,
+            "correct": 103,
+            "single": 127,
+            "multi": 86,
+            "correct_single": 78,
+            "correct_multi": 25,
+            "too_few": 38,
+            "too_many": 51,
+            "n": 213
+          },
+          "tmf_ru": {
+            "macro_f1": 0.20565610859728506,
+            "micro_f1": 0.7326732673267327,
+            "exact": 0.3888888888888889,
+            "correct": 14,
+            "single": 26,
+            "multi": 10,
+            "correct_single": 12,
+            "correct_multi": 2,
+            "too_few": 8,
+            "too_many": 12,
+            "n": 36
+          }
+        }
+      }
+    },
+    "137": {
+      "sci_bce": {
+        "epoch": 3,
+        "elapsed_seconds": 116.24350666697137,
+        "measurements": {
+          "dev": {
+            "macro_f1": 0.5618134413680085,
+            "micro_f1": 0.681203007518797,
+            "exact": 0.42401960784313725,
+            "correct": 173,
+            "single": 215,
+            "multi": 193,
+            "correct_single": 140,
+            "correct_multi": 33,
+            "too_few": 75,
+            "too_many": 116,
+            "n": 408
+          },
+          "test": {
+            "macro_f1": 0.48349191074623177,
+            "micro_f1": 0.6367157242447715,
+            "exact": 0.36675461741424803,
+            "correct": 139,
+            "single": 178,
+            "multi": 201,
+            "correct_single": 111,
+            "correct_multi": 28,
+            "too_few": 75,
+            "too_many": 119,
+            "n": 379
+          },
+          "ufn": {
+            "macro_f1": 0.5737109380972363,
+            "micro_f1": 0.611214566521829,
+            "exact": 0.2742282842785355,
+            "correct": 382,
+            "single": 543,
+            "multi": 850,
+            "correct_single": 254,
+            "correct_multi": 128,
+            "too_few": 465,
+            "too_many": 302,
+            "n": 1393
+          },
+          "jetp_ru": {
+            "macro_f1": 0.4099647383709445,
+            "micro_f1": 0.4742268041237113,
+            "exact": 0.046153846153846156,
+            "correct": 6,
+            "single": 25,
+            "multi": 105,
+            "correct_single": 0,
+            "correct_multi": 6,
+            "too_few": 19,
+            "too_many": 79,
+            "n": 130
+          },
+          "ioffe_ftt_ru": {
+            "macro_f1": 0.2472949002217295,
+            "micro_f1": 0.7717569786535303,
+            "exact": 0.5492957746478874,
+            "correct": 117,
+            "single": 127,
+            "multi": 86,
+            "correct_single": 97,
+            "correct_multi": 20,
+            "too_few": 50,
+            "too_many": 29,
+            "n": 213
+          },
+          "tmf_ru": {
+            "macro_f1": 0.23578431372549016,
+            "micro_f1": 0.76,
+            "exact": 0.4444444444444444,
+            "correct": 16,
+            "single": 26,
+            "multi": 10,
+            "correct_single": 14,
+            "correct_multi": 2,
+            "too_few": 6,
+            "too_many": 11,
+            "n": 36
+          }
+        }
+      },
+      "phys_bce": {
+        "epoch": 3,
+        "elapsed_seconds": 115.20053812500555,
+        "measurements": {
+          "dev": {
+            "macro_f1": 0.5550763967833616,
+            "micro_f1": 0.656800563777308,
+            "exact": 0.40441176470588236,
+            "correct": 165,
+            "single": 215,
+            "multi": 193,
+            "correct_single": 128,
+            "correct_multi": 37,
+            "too_few": 53,
+            "too_many": 151,
+            "n": 408
+          },
+          "test": {
+            "macro_f1": 0.4724349799598989,
+            "micro_f1": 0.6070150322118826,
+            "exact": 0.3245382585751979,
+            "correct": 123,
+            "single": 178,
+            "multi": 201,
+            "correct_single": 94,
+            "correct_multi": 29,
+            "too_few": 56,
+            "too_many": 166,
+            "n": 379
+          },
+          "ufn": {
+            "macro_f1": 0.5814756862502073,
+            "micro_f1": 0.6126021003500584,
+            "exact": 0.239770279971285,
+            "correct": 334,
+            "single": 543,
+            "multi": 850,
+            "correct_single": 205,
+            "correct_multi": 129,
+            "too_few": 366,
+            "too_many": 432,
+            "n": 1393
+          },
+          "jetp_ru": {
+            "macro_f1": 0.38819833571155393,
+            "micro_f1": 0.4276923076923077,
+            "exact": 0.038461538461538464,
+            "correct": 5,
+            "single": 25,
+            "multi": 105,
+            "correct_single": 0,
+            "correct_multi": 5,
+            "too_few": 7,
+            "too_many": 102,
+            "n": 130
+          },
+          "ioffe_ftt_ru": {
+            "macro_f1": 0.25874030407094717,
+            "micro_f1": 0.7651632970451011,
+            "exact": 0.48826291079812206,
+            "correct": 104,
+            "single": 127,
+            "multi": 86,
+            "correct_single": 83,
+            "correct_multi": 21,
+            "too_few": 44,
+            "too_many": 50,
+            "n": 213
+          },
+          "tmf_ru": {
+            "macro_f1": 0.23065610859728505,
+            "micro_f1": 0.75,
+            "exact": 0.3888888888888889,
+            "correct": 14,
+            "single": 26,
+            "multi": 10,
+            "correct_single": 11,
+            "correct_multi": 3,
+            "too_few": 5,
+            "too_many": 14,
+            "n": 36
+          }
+        }
+      },
+      "sci_focal": {
+        "epoch": 3,
+        "elapsed_seconds": 114.9212004999863,
+        "measurements": {
+          "dev": {
+            "macro_f1": 0.5645686969882913,
+            "micro_f1": 0.6892911010558069,
+            "exact": 0.42892156862745096,
+            "correct": 175,
+            "single": 215,
+            "multi": 193,
+            "correct_single": 127,
+            "correct_multi": 48,
+            "too_few": 70,
+            "too_many": 117,
+            "n": 408
+          },
+          "test": {
+            "macro_f1": 0.4965696717368459,
+            "micro_f1": 0.631578947368421,
+            "exact": 0.3562005277044855,
+            "correct": 135,
+            "single": 178,
+            "multi": 201,
+            "correct_single": 94,
+            "correct_multi": 41,
+            "too_few": 67,
+            "too_many": 120,
+            "n": 379
+          },
+          "ufn": {
+            "macro_f1": 0.5522551285478825,
+            "micro_f1": 0.591353465131436,
+            "exact": 0.2663316582914573,
+            "correct": 371,
+            "single": 543,
+            "multi": 850,
+            "correct_single": 258,
+            "correct_multi": 113,
+            "too_few": 556,
+            "too_many": 233,
+            "n": 1393
+          },
+          "jetp_ru": {
+            "macro_f1": 0.4174054734673301,
+            "micro_f1": 0.466786355475763,
+            "exact": 0.09230769230769231,
+            "correct": 12,
+            "single": 25,
+            "multi": 105,
+            "correct_single": 1,
+            "correct_multi": 11,
+            "too_few": 20,
+            "too_many": 59,
+            "n": 130
+          },
+          "ioffe_ftt_ru": {
+            "macro_f1": 0.23181882936654138,
+            "micro_f1": 0.7599364069952306,
+            "exact": 0.5117370892018779,
+            "correct": 109,
+            "single": 127,
+            "multi": 86,
+            "correct_single": 82,
+            "correct_multi": 27,
+            "too_few": 43,
+            "too_many": 46,
+            "n": 213
+          },
+          "tmf_ru": {
+            "macro_f1": 0.24087064676616912,
+            "micro_f1": 0.7358490566037735,
+            "exact": 0.3888888888888889,
+            "correct": 14,
+            "single": 26,
+            "multi": 10,
+            "correct_single": 11,
+            "correct_multi": 3,
+            "too_few": 4,
+            "too_many": 15,
+            "n": 36
+          }
+        }
+      },
+      "phys_focal": {
+        "epoch": 3,
+        "elapsed_seconds": 114.55788016598672,
+        "measurements": {
+          "dev": {
+            "macro_f1": 0.555776403088478,
+            "micro_f1": 0.6768781911013858,
+            "exact": 0.41911764705882354,
+            "correct": 171,
+            "single": 215,
+            "multi": 193,
+            "correct_single": 127,
+            "correct_multi": 44,
+            "too_few": 64,
+            "too_many": 134,
+            "n": 408
+          },
+          "test": {
+            "macro_f1": 0.48061147320563025,
+            "micro_f1": 0.6260472201066261,
+            "exact": 0.34564643799472294,
+            "correct": 131,
+            "single": 178,
+            "multi": 201,
+            "correct_single": 90,
+            "correct_multi": 41,
+            "too_few": 66,
+            "too_many": 130,
+            "n": 379
+          },
+          "ufn": {
+            "macro_f1": 0.5585366324874205,
+            "micro_f1": 0.59469941822883,
+            "exact": 0.2648959081119885,
+            "correct": 369,
+            "single": 543,
+            "multi": 850,
+            "correct_single": 266,
+            "correct_multi": 103,
+            "too_few": 549,
+            "too_many": 255,
+            "n": 1393
+          },
+          "jetp_ru": {
+            "macro_f1": 0.40375629049731643,
+            "micro_f1": 0.44206773618538325,
+            "exact": 0.06153846153846154,
+            "correct": 8,
+            "single": 25,
+            "multi": 105,
+            "correct_single": 2,
+            "correct_multi": 6,
+            "too_few": 25,
+            "too_many": 62,
+            "n": 130
+          },
+          "ioffe_ftt_ru": {
+            "macro_f1": 0.23723866572703783,
+            "micro_f1": 0.771875,
+            "exact": 0.5164319248826291,
+            "correct": 110,
+            "single": 127,
+            "multi": 86,
+            "correct_single": 78,
+            "correct_multi": 32,
+            "too_few": 37,
+            "too_many": 51,
+            "n": 213
+          },
+          "tmf_ru": {
+            "macro_f1": 0.2289002557544757,
+            "micro_f1": 0.7142857142857143,
+            "exact": 0.3611111111111111,
+            "correct": 13,
+            "single": 26,
+            "multi": 10,
+            "correct_single": 10,
+            "correct_multi": 3,
+            "too_few": 4,
+            "too_many": 17,
+            "n": 36
+          }
+        }
+      }
+    },
+    "2026": {
+      "sci_bce": {
+        "epoch": 3,
+        "elapsed_seconds": 114.4823142499663,
+        "measurements": {
+          "dev": {
+            "macro_f1": 0.5515569517191802,
+            "micro_f1": 0.6946284032376747,
+            "exact": 0.44362745098039214,
+            "correct": 181,
+            "single": 215,
+            "multi": 193,
+            "correct_single": 135,
+            "correct_multi": 46,
+            "too_few": 59,
+            "too_many": 120,
+            "n": 408
+          },
+          "test": {
+            "macro_f1": 0.4437586012503211,
+            "micro_f1": 0.6242424242424243,
+            "exact": 0.35356200527704484,
+            "correct": 134,
+            "single": 178,
+            "multi": 201,
+            "correct_single": 98,
+            "correct_multi": 36,
+            "too_few": 65,
+            "too_many": 124,
+            "n": 379
+          },
+          "ufn": {
+            "macro_f1": 0.5518021866473937,
+            "micro_f1": 0.5867606737171954,
+            "exact": 0.22828427853553482,
+            "correct": 318,
+            "single": 543,
+            "multi": 850,
+            "correct_single": 194,
+            "correct_multi": 124,
+            "too_few": 384,
+            "too_many": 431,
+            "n": 1393
+          },
+          "jetp_ru": {
+            "macro_f1": 0.35428363354882797,
+            "micro_f1": 0.43993231810490696,
+            "exact": 0.06153846153846154,
+            "correct": 8,
+            "single": 25,
+            "multi": 105,
+            "correct_single": 0,
+            "correct_multi": 8,
+            "too_few": 16,
+            "too_many": 71,
+            "n": 130
+          },
+          "ioffe_ftt_ru": {
+            "macro_f1": 0.24972176366003315,
+            "micro_f1": 0.7790143084260731,
+            "exact": 0.5258215962441315,
+            "correct": 112,
+            "single": 127,
+            "multi": 86,
+            "correct_single": 85,
+            "correct_multi": 27,
+            "too_few": 41,
+            "too_many": 41,
+            "n": 213
+          },
+          "tmf_ru": {
+            "macro_f1": 0.2084533113944879,
+            "micro_f1": 0.74,
+            "exact": 0.3888888888888889,
+            "correct": 14,
+            "single": 26,
+            "multi": 10,
+            "correct_single": 13,
+            "correct_multi": 1,
+            "too_few": 8,
+            "too_many": 12,
+            "n": 36
+          }
+        }
+      },
+      "phys_bce": {
+        "epoch": 3,
+        "elapsed_seconds": 115.45280970807653,
+        "measurements": {
+          "dev": {
+            "macro_f1": 0.5519230009595327,
+            "micro_f1": 0.6851980542043086,
+            "exact": 0.3946078431372549,
+            "correct": 161,
+            "single": 215,
+            "multi": 193,
+            "correct_single": 110,
+            "correct_multi": 51,
+            "too_few": 42,
+            "too_many": 161,
+            "n": 408
+          },
+          "test": {
+            "macro_f1": 0.44243808867081347,
+            "micro_f1": 0.6197387518142236,
+            "exact": 0.32981530343007914,
+            "correct": 125,
+            "single": 178,
+            "multi": 201,
+            "correct_single": 87,
+            "correct_multi": 38,
+            "too_few": 50,
+            "too_many": 153,
+            "n": 379
+          },
+          "ufn": {
+            "macro_f1": 0.5792004686800877,
+            "micro_f1": 0.6011780353410602,
+            "exact": 0.2132089016511127,
+            "correct": 297,
+            "single": 543,
+            "multi": 850,
+            "correct_single": 168,
+            "correct_multi": 129,
+            "too_few": 331,
+            "too_many": 514,
+            "n": 1393
+          },
+          "jetp_ru": {
+            "macro_f1": 0.37494404022789796,
+            "micro_f1": 0.44983818770226536,
+            "exact": 0.09230769230769231,
+            "correct": 12,
+            "single": 25,
+            "multi": 105,
+            "correct_single": 0,
+            "correct_multi": 12,
+            "too_few": 7,
+            "too_many": 81,
+            "n": 130
+          },
+          "ioffe_ftt_ru": {
+            "macro_f1": 0.257014484211192,
+            "micro_f1": 0.7614678899082569,
+            "exact": 0.4694835680751174,
+            "correct": 100,
+            "single": 127,
+            "multi": 86,
+            "correct_single": 77,
+            "correct_multi": 23,
+            "too_few": 38,
+            "too_many": 57,
+            "n": 213
+          },
+          "tmf_ru": {
+            "macro_f1": 0.22411764705882353,
+            "micro_f1": 0.7358490566037735,
+            "exact": 0.3611111111111111,
+            "correct": 13,
+            "single": 26,
+            "multi": 10,
+            "correct_single": 10,
+            "correct_multi": 3,
+            "too_few": 5,
+            "too_many": 15,
+            "n": 36
+          }
+        }
+      },
+      "sci_focal": {
+        "epoch": 3,
+        "elapsed_seconds": 114.61180225003045,
+        "measurements": {
+          "dev": {
+            "macro_f1": 0.5721826661262125,
+            "micro_f1": 0.690744920993228,
+            "exact": 0.4166666666666667,
+            "correct": 170,
+            "single": 215,
+            "multi": 193,
+            "correct_single": 121,
+            "correct_multi": 49,
+            "too_few": 66,
+            "too_many": 130,
+            "n": 408
+          },
+          "test": {
+            "macro_f1": 0.4603743594922024,
+            "micro_f1": 0.6226114649681529,
+            "exact": 0.33773087071240104,
+            "correct": 128,
+            "single": 178,
+            "multi": 201,
+            "correct_single": 92,
+            "correct_multi": 36,
+            "too_few": 87,
+            "too_many": 108,
+            "n": 379
+          },
+          "ufn": {
+            "macro_f1": 0.5933428226053102,
+            "micro_f1": 0.6137339055793991,
+            "exact": 0.28427853553481697,
+            "correct": 396,
+            "single": 543,
+            "multi": 850,
+            "correct_single": 269,
+            "correct_multi": 127,
+            "too_few": 513,
+            "too_many": 247,
+            "n": 1393
+          },
+          "jetp_ru": {
+            "macro_f1": 0.3732134314637103,
+            "micro_f1": 0.4243614931237721,
+            "exact": 0.08461538461538462,
+            "correct": 11,
+            "single": 25,
+            "multi": 105,
+            "correct_single": 2,
+            "correct_multi": 9,
+            "too_few": 40,
+            "too_many": 42,
+            "n": 130
+          },
+          "ioffe_ftt_ru": {
+            "macro_f1": 0.2885323014117108,
+            "micro_f1": 0.7537993920972644,
+            "exact": 0.4507042253521127,
+            "correct": 96,
+            "single": 127,
+            "multi": 86,
+            "correct_single": 70,
+            "correct_multi": 26,
+            "too_few": 38,
+            "too_many": 63,
+            "n": 213
+          },
+          "tmf_ru": {
+            "macro_f1": 0.21753731343283583,
+            "micro_f1": 0.7865168539325843,
+            "exact": 0.5833333333333334,
+            "correct": 21,
+            "single": 26,
+            "multi": 10,
+            "correct_single": 20,
+            "correct_multi": 1,
+            "too_few": 9,
+            "too_many": 3,
+            "n": 36
+          }
+        }
+      },
+      "phys_focal": {
+        "epoch": 3,
+        "elapsed_seconds": 115.19910408300348,
+        "measurements": {
+          "dev": {
+            "macro_f1": 0.5642013118329253,
+            "micro_f1": 0.6887323943661972,
+            "exact": 0.3946078431372549,
+            "correct": 161,
+            "single": 215,
+            "multi": 193,
+            "correct_single": 109,
+            "correct_multi": 52,
+            "too_few": 46,
+            "too_many": 162,
+            "n": 408
+          },
+          "test": {
+            "macro_f1": 0.4610061466472672,
+            "micro_f1": 0.6226685796269728,
+            "exact": 0.3113456464379947,
+            "correct": 118,
+            "single": 178,
+            "multi": 201,
+            "correct_single": 85,
+            "correct_multi": 33,
+            "too_few": 54,
+            "too_many": 168,
+            "n": 379
+          },
+          "ufn": {
+            "macro_f1": 0.5804589371455102,
+            "micro_f1": 0.5990614160375434,
+            "exact": 0.23689877961234745,
+            "correct": 330,
+            "single": 543,
+            "multi": 850,
+            "correct_single": 221,
+            "correct_multi": 109,
+            "too_few": 447,
+            "too_many": 357,
+            "n": 1393
+          },
+          "jetp_ru": {
+            "macro_f1": 0.4159890993385524,
+            "micro_f1": 0.4592833876221498,
+            "exact": 0.07692307692307693,
+            "correct": 10,
+            "single": 25,
+            "multi": 105,
+            "correct_single": 2,
+            "correct_multi": 8,
+            "too_few": 14,
+            "too_many": 85,
+            "n": 130
+          },
+          "ioffe_ftt_ru": {
+            "macro_f1": 0.25328846609001776,
+            "micro_f1": 0.7489114658925979,
+            "exact": 0.41784037558685444,
+            "correct": 89,
+            "single": 127,
+            "multi": 86,
+            "correct_single": 65,
+            "correct_multi": 24,
+            "too_few": 31,
+            "too_many": 78,
+            "n": 213
+          },
+          "tmf_ru": {
+            "macro_f1": 0.20920398009950247,
+            "micro_f1": 0.7692307692307693,
+            "exact": 0.5277777777777778,
+            "correct": 19,
+            "single": 26,
+            "multi": 10,
+            "correct_single": 18,
+            "correct_multi": 1,
+            "too_few": 9,
+            "too_many": 5,
+            "n": 36
+          }
+        }
+      }
+    }
+  },
+  "effects": {
+    "dev": {
+      "bce": {
+        "macro_f1": {
+          "ruSciBERT": {
+            "mean": 0.5466170684714052,
+            "sd": 0.018176922281099652,
+            "min": 0.526480812327027,
+            "max": 0.5618134413680085,
+            "values": [
+              0.526480812327027,
+              0.5618134413680085,
+              0.5515569517191802
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.5473600944935001,
+            "sd": 0.010750358229312935,
+            "min": 0.5350808857376059,
+            "max": 0.5550763967833616,
+            "values": [
+              0.5350808857376059,
+              0.5550763967833616,
+              0.5519230009595327
+            ]
+          },
+          "paired_delta": {
+            "mean": 0.0007430260220948615,
+            "sd": 0.00767550524202472,
+            "min": -0.006737044584646856,
+            "max": 0.00860007341057889,
+            "values": [
+              0.00860007341057889,
+              -0.006737044584646856,
+              0.0003660492403525506
+            ]
+          },
+          "positive_pairs": 2
+        },
+        "micro_f1": {
+          "ruSciBERT": {
+            "mean": 0.6738527395484806,
+            "sd": 0.02526581358948703,
+            "min": 0.6457268078889701,
+            "max": 0.6946284032376747,
+            "values": [
+              0.6457268078889701,
+              0.681203007518797,
+              0.6946284032376747
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.6743822649543066,
+            "sd": 0.015360258422005946,
+            "min": 0.656800563777308,
+            "max": 0.6851980542043086,
+            "values": [
+              0.6811481768813034,
+              0.656800563777308,
+              0.6851980542043086
+            ]
+          },
+          "paired_delta": {
+            "mean": 0.0005295254058260331,
+            "sd": 0.03113071580667903,
+            "min": -0.024402443741489033,
+            "max": 0.03542136899233328,
+            "values": [
+              0.03542136899233328,
+              -0.024402443741489033,
+              -0.009430349033366148
+            ]
+          },
+          "positive_pairs": 1
+        },
+        "exact": {
+          "ruSciBERT": {
+            "mean": 0.41666666666666663,
+            "sd": 0.03129202287942085,
+            "min": 0.38235294117647056,
+            "max": 0.44362745098039214,
+            "values": [
+              0.38235294117647056,
+              0.42401960784313725,
+              0.44362745098039214
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.4133986928104575,
+            "sd": 0.024550619609994637,
+            "min": 0.3946078431372549,
+            "max": 0.4411764705882353,
+            "values": [
+              0.4411764705882353,
+              0.40441176470588236,
+              0.3946078431372549
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.0032679738562091387,
+            "sd": 0.05574745787330713,
+            "min": -0.04901960784313725,
+            "max": 0.05882352941176472,
+            "values": [
+              0.05882352941176472,
+              -0.019607843137254888,
+              -0.04901960784313725
+            ]
+          },
+          "positive_pairs": 1
+        }
+      },
+      "focal": {
+        "macro_f1": {
+          "ruSciBERT": {
+            "mean": 0.5562859504170162,
+            "sd": 0.02128327814594964,
+            "min": 0.5321064881365448,
+            "max": 0.5721826661262125,
+            "values": [
+              0.5321064881365448,
+              0.5645686969882913,
+              0.5721826661262125
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.5543719616569899,
+            "sd": 0.010601571923414526,
+            "min": 0.5431381700495663,
+            "max": 0.5642013118329253,
+            "values": [
+              0.5431381700495663,
+              0.555776403088478,
+              0.5642013118329253
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.0019139887600263157,
+            "sd": 0.011218609434444896,
+            "min": -0.008792293899813286,
+            "max": 0.011031681913021507,
+            "values": [
+              0.011031681913021507,
+              -0.008792293899813286,
+              -0.007981354293287168
+            ]
+          },
+          "positive_pairs": 1
+        },
+        "micro_f1": {
+          "ruSciBERT": {
+            "mean": 0.6800030827624405,
+            "sd": 0.017361588705710574,
+            "min": 0.6599732262382865,
+            "max": 0.690744920993228,
+            "values": [
+              0.6599732262382865,
+              0.6892911010558069,
+              0.690744920993228
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.6842365529605652,
+            "sd": 0.006424644057930285,
+            "min": 0.6768781911013858,
+            "max": 0.6887323943661972,
+            "values": [
+              0.6870990734141126,
+              0.6768781911013858,
+              0.6887323943661972
+            ]
+          },
+          "paired_delta": {
+            "mean": 0.0042334701981247,
+            "sd": 0.020496040742203344,
+            "min": -0.012412909954421125,
+            "max": 0.027125847175826112,
+            "values": [
+              0.027125847175826112,
+              -0.012412909954421125,
+              -0.002012526627030886
+            ]
+          },
+          "positive_pairs": 1
+        },
+        "exact": {
+          "ruSciBERT": {
+            "mean": 0.4011437908496732,
+            "sd": 0.03799678416416171,
+            "min": 0.35784313725490197,
+            "max": 0.42892156862745096,
+            "values": [
+              0.35784313725490197,
+              0.42892156862745096,
+              0.4166666666666667
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.4142156862745098,
+            "sd": 0.01767427095815681,
+            "min": 0.3946078431372549,
+            "max": 0.42892156862745096,
+            "values": [
+              0.42892156862745096,
+              0.41911764705882354,
+              0.3946078431372549
+            ]
+          },
+          "paired_delta": {
+            "mean": 0.013071895424836591,
+            "sd": 0.05060745315669469,
+            "min": -0.022058823529411797,
+            "max": 0.07107843137254899,
+            "values": [
+              0.07107843137254899,
+              -0.009803921568627416,
+              -0.022058823529411797
+            ]
+          },
+          "positive_pairs": 1
+        }
+      }
+    },
+    "test": {
+      "bce": {
+        "macro_f1": {
+          "ruSciBERT": {
+            "mean": 0.4520010474079714,
+            "sd": 0.02828516655293405,
+            "min": 0.4287526302273614,
+            "max": 0.48349191074623177,
+            "values": [
+              0.4287526302273614,
+              0.48349191074623177,
+              0.4437586012503211
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.4570185535114418,
+            "sd": 0.01501590808474883,
+            "min": 0.44243808867081347,
+            "max": 0.4724349799598989,
+            "values": [
+              0.45618259190361315,
+              0.4724349799598989,
+              0.44243808867081347
+            ]
+          },
+          "paired_delta": {
+            "mean": 0.005017506103470422,
+            "sd": 0.020010949089835115,
+            "min": -0.011056930786332853,
+            "max": 0.02742996167625178,
+            "values": [
+              0.02742996167625178,
+              -0.011056930786332853,
+              -0.00132051257950766
+            ]
+          },
+          "positive_pairs": 1
+        },
+        "micro_f1": {
+          "ruSciBERT": {
+            "mean": 0.616251922511605,
+            "sd": 0.025419113722798994,
+            "min": 0.5877976190476191,
+            "max": 0.6367157242447715,
+            "values": [
+              0.5877976190476191,
+              0.6367157242447715,
+              0.6242424242424243
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.6147380338288079,
+            "sd": 0.006784643045697975,
+            "min": 0.6070150322118826,
+            "max": 0.6197387518142236,
+            "values": [
+              0.6174603174603175,
+              0.6070150322118826,
+              0.6197387518142236
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.0015138886827970783,
+            "sd": 0.029794414517355816,
+            "min": -0.029700692032888942,
+            "max": 0.02966269841269842,
+            "values": [
+              0.02966269841269842,
+              -0.029700692032888942,
+              -0.004503672428200711
+            ]
+          },
+          "positive_pairs": 1
+        },
+        "exact": {
+          "ruSciBERT": {
+            "mean": 0.35092348284960423,
+            "sd": 0.017301948612934027,
+            "min": 0.3324538258575198,
+            "max": 0.36675461741424803,
+            "values": [
+              0.3324538258575198,
+              0.36675461741424803,
+              0.35356200527704484
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.33509234828496043,
+            "sd": 0.01396174834334876,
+            "min": 0.3245382585751979,
+            "max": 0.35092348284960423,
+            "values": [
+              0.35092348284960423,
+              0.3245382585751979,
+              0.32981530343007914
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.0158311345646438,
+            "sd": 0.03110772063997781,
+            "min": -0.04221635883905012,
+            "max": 0.018469656992084416,
+            "values": [
+              0.018469656992084416,
+              -0.04221635883905012,
+              -0.0237467018469657
+            ]
+          },
+          "positive_pairs": 1
+        }
+      },
+      "focal": {
+        "macro_f1": {
+          "ruSciBERT": {
+            "mean": 0.4704943663560647,
+            "sd": 0.022769581028091124,
+            "min": 0.4545390678391457,
+            "max": 0.4965696717368459,
+            "values": [
+              0.4545390678391457,
+              0.4965696717368459,
+              0.4603743594922024
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.45401343295643753,
+            "sd": 0.030697659032235047,
+            "min": 0.4204226790164151,
+            "max": 0.48061147320563025,
+            "values": [
+              0.4204226790164151,
+              0.48061147320563025,
+              0.4610061466472672
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.016480933399627157,
+            "sd": 0.017379984817396967,
+            "min": -0.0341163888227306,
+            "max": 0.0006317871550647891,
+            "values": [
+              -0.0341163888227306,
+              -0.01595819853121566,
+              0.0006317871550647891
+            ]
+          },
+          "positive_pairs": 1
+        },
+        "micro_f1": {
+          "ruSciBERT": {
+            "mean": 0.6189328370565976,
+            "sd": 0.014831612983629248,
+            "min": 0.602608098833219,
+            "max": 0.631578947368421,
+            "values": [
+              0.602608098833219,
+              0.631578947368421,
+              0.6226114649681529
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.6203202325642608,
+            "sd": 0.007194586479475754,
+            "min": 0.6122448979591837,
+            "max": 0.6260472201066261,
+            "values": [
+              0.6122448979591837,
+              0.6260472201066261,
+              0.6226685796269728
+            ]
+          },
+          "paired_delta": {
+            "mean": 0.0013873955076632027,
+            "sd": 0.007671263490888571,
+            "min": -0.005531727261794961,
+            "max": 0.009636799125964712,
+            "values": [
+              0.009636799125964712,
+              -0.005531727261794961,
+              5.711465881985678e-05
+            ]
+          },
+          "positive_pairs": 2
+        },
+        "exact": {
+          "ruSciBERT": {
+            "mean": 0.32629727352682497,
+            "sd": 0.036970711621783114,
+            "min": 0.2849604221635884,
+            "max": 0.3562005277044855,
+            "values": [
+              0.2849604221635884,
+              0.3562005277044855,
+              0.33773087071240104
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.32717678100263853,
+            "sd": 0.017301948612934027,
+            "min": 0.3113456464379947,
+            "max": 0.34564643799472294,
+            "values": [
+              0.3245382585751979,
+              0.34564643799472294,
+              0.3113456464379947
+            ]
+          },
+          "paired_delta": {
+            "mean": 0.0008795074758135383,
+            "sd": 0.03443583456543869,
+            "min": -0.026385224274406316,
+            "max": 0.0395778364116095,
+            "values": [
+              0.0395778364116095,
+              -0.01055408970976257,
+              -0.026385224274406316
+            ]
+          },
+          "positive_pairs": 1
+        }
+      }
+    },
+    "ufn": {
+      "bce": {
+        "macro_f1": {
+          "ruSciBERT": {
+            "mean": 0.5612237180864738,
+            "sd": 0.011271520852868675,
+            "min": 0.5518021866473937,
+            "max": 0.5737109380972363,
+            "values": [
+              0.5581580295147913,
+              0.5737109380972363,
+              0.5518021866473937
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.5723399517011263,
+            "sd": 0.013899791399842758,
+            "min": 0.556343700173084,
+            "max": 0.5814756862502073,
+            "values": [
+              0.556343700173084,
+              0.5814756862502073,
+              0.5792004686800877
+            ]
+          },
+          "paired_delta": {
+            "mean": 0.011116233614652563,
+            "sd": 0.014891894000692046,
+            "min": -0.0018143293417073325,
+            "max": 0.02739828203269401,
+            "values": [
+              -0.0018143293417073325,
+              0.007764748152971013,
+              0.02739828203269401
+            ]
+          },
+          "positive_pairs": 2
+        },
+        "micro_f1": {
+          "ruSciBERT": {
+            "mean": 0.6004623875999611,
+            "sd": 0.012490918128356144,
+            "min": 0.5867606737171954,
+            "max": 0.611214566521829,
+            "values": [
+              0.6034119225608587,
+              0.611214566521829,
+              0.5867606737171954
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.6053455153158429,
+            "sd": 0.006307475159175293,
+            "min": 0.6011780353410602,
+            "max": 0.6126021003500584,
+            "values": [
+              0.6022564102564103,
+              0.6126021003500584,
+              0.6011780353410602
+            ]
+          },
+          "paired_delta": {
+            "mean": 0.004883127715881878,
+            "sd": 0.008354219476846994,
+            "min": -0.0011555123044484361,
+            "max": 0.014417361623864755,
+            "values": [
+              -0.0011555123044484361,
+              0.0013875338282293148,
+              0.014417361623864755
+            ]
+          },
+          "positive_pairs": 2
+        },
+        "exact": {
+          "ruSciBERT": {
+            "mean": 0.24168461354391002,
+            "sd": 0.028329549819475924,
+            "min": 0.22254127781765973,
+            "max": 0.2742282842785355,
+            "values": [
+              0.22254127781765973,
+              0.2742282842785355,
+              0.22828427853553482
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.23378798755683178,
+            "sd": 0.018335116300062723,
+            "min": 0.2132089016511127,
+            "max": 0.24838478104809764,
+            "values": [
+              0.24838478104809764,
+              0.239770279971285,
+              0.2132089016511127
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.007896625987078243,
+            "sd": 0.030785041841193916,
+            "min": -0.03445800430725052,
+            "max": 0.02584350323043791,
+            "values": [
+              0.02584350323043791,
+              -0.03445800430725052,
+              -0.01507537688442212
+            ]
+          },
+          "positive_pairs": 1
+        }
+      },
+      "focal": {
+        "macro_f1": {
+          "ruSciBERT": {
+            "mean": 0.5740246890444531,
+            "sd": 0.020653250864090422,
+            "min": 0.5522551285478825,
+            "max": 0.5933428226053102,
+            "values": [
+              0.5764761159801666,
+              0.5522551285478825,
+              0.5933428226053102
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.5592823629003877,
+            "sd": 0.020813730928186933,
+            "min": 0.5388515190682324,
+            "max": 0.5804589371455102,
+            "values": [
+              0.5388515190682324,
+              0.5585366324874205,
+              0.5804589371455102
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.014742326144065418,
+            "sd": 0.022011968888030236,
+            "min": -0.037624596911934205,
+            "max": 0.006281503939537969,
+            "values": [
+              -0.037624596911934205,
+              0.006281503939537969,
+              -0.012883885459800015
+            ]
+          },
+          "positive_pairs": 1
+        },
+        "micro_f1": {
+          "ruSciBERT": {
+            "mean": 0.6000660474307317,
+            "sd": 0.011984869532820581,
+            "min": 0.591353465131436,
+            "max": 0.6137339055793991,
+            "values": [
+              0.5951107715813598,
+              0.591353465131436,
+              0.6137339055793991
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.5927962111127976,
+            "sd": 0.007402632820270983,
+            "min": 0.5846277990720193,
+            "max": 0.5990614160375434,
+            "values": [
+              0.5846277990720193,
+              0.59469941822883,
+              0.5990614160375434
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.0072698363179340975,
+            "sd": 0.009429170267015912,
+            "min": -0.014672489541855738,
+            "max": 0.003345953097393939,
+            "values": [
+              -0.010482972509340494,
+              0.003345953097393939,
+              -0.014672489541855738
+            ]
+          },
+          "positive_pairs": 1
+        },
+        "exact": {
+          "ruSciBERT": {
+            "mean": 0.2555635319454415,
+            "sd": 0.035351248391227955,
+            "min": 0.21608040201005024,
+            "max": 0.28427853553481697,
+            "values": [
+              0.21608040201005024,
+              0.2663316582914573,
+              0.28427853553481697
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.24670973917205072,
+            "sd": 0.01576603628622074,
+            "min": 0.23689877961234745,
+            "max": 0.2648959081119885,
+            "values": [
+              0.2383345297918162,
+              0.2648959081119885,
+              0.23689877961234745
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.008853792773390776,
+            "sd": 0.035404660101145985,
+            "min": -0.04737975592246951,
+            "max": 0.02225412778176597,
+            "values": [
+              0.02225412778176597,
+              -0.0014357501794687866,
+              -0.04737975592246951
+            ]
+          },
+          "positive_pairs": 1
+        }
+      }
+    },
+    "jetp_ru": {
+      "bce": {
+        "macro_f1": {
+          "ruSciBERT": {
+            "mean": 0.3590184354218309,
+            "sd": 0.04875165107289617,
+            "min": 0.31280693434572016,
+            "max": 0.4099647383709445,
+            "values": [
+              0.31280693434572016,
+              0.4099647383709445,
+              0.35428363354882797
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.37251853751139224,
+            "sd": 0.017022647507198282,
+            "min": 0.35441323659472485,
+            "max": 0.38819833571155393,
+            "values": [
+              0.35441323659472485,
+              0.38819833571155393,
+              0.37494404022789796
+            ]
+          },
+          "paired_delta": {
+            "mean": 0.013500102089561372,
+            "sd": 0.0322874186520468,
+            "min": -0.02176640265939056,
+            "max": 0.04160630224900469,
+            "values": [
+              0.04160630224900469,
+              -0.02176640265939056,
+              0.020660406679069987
+            ]
+          },
+          "positive_pairs": 2
+        },
+        "micro_f1": {
+          "ruSciBERT": {
+            "mean": 0.430275262965095,
+            "sd": 0.04949180882367697,
+            "min": 0.37666666666666665,
+            "max": 0.4742268041237113,
+            "values": [
+              0.37666666666666665,
+              0.4742268041237113,
+              0.43993231810490696
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.4325349482789841,
+            "sd": 0.015461561786538893,
+            "min": 0.4200743494423792,
+            "max": 0.44983818770226536,
+            "values": [
+              0.4200743494423792,
+              0.4276923076923077,
+              0.44983818770226536
+            ]
+          },
+          "paired_delta": {
+            "mean": 0.0022596853138891113,
+            "sd": 0.045455989712070176,
+            "min": -0.046534496431403616,
+            "max": 0.04340768277571255,
+            "values": [
+              0.04340768277571255,
+              -0.046534496431403616,
+              0.009905869597358397
+            ]
+          },
+          "positive_pairs": 2
+        },
+        "exact": {
+          "ruSciBERT": {
+            "mean": 0.046153846153846156,
+            "sd": 0.015384615384615385,
+            "min": 0.03076923076923077,
+            "max": 0.06153846153846154,
+            "values": [
+              0.03076923076923077,
+              0.046153846153846156,
+              0.06153846153846154
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.06153846153846154,
+            "sd": 0.02773500981126146,
+            "min": 0.038461538461538464,
+            "max": 0.09230769230769231,
+            "values": [
+              0.05384615384615385,
+              0.038461538461538464,
+              0.09230769230769231
+            ]
+          },
+          "paired_delta": {
+            "mean": 0.015384615384615385,
+            "sd": 0.020351933162035315,
+            "min": -0.007692307692307693,
+            "max": 0.03076923076923077,
+            "values": [
+              0.023076923076923078,
+              -0.007692307692307693,
+              0.03076923076923077
+            ]
+          },
+          "positive_pairs": 2
+        }
+      },
+      "focal": {
+        "macro_f1": {
+          "ruSciBERT": {
+            "mean": 0.39120606066052394,
+            "sd": 0.02321093744398007,
+            "min": 0.3732134314637103,
+            "max": 0.4174054734673301,
+            "values": [
+              0.3829992770505314,
+              0.4174054734673301,
+              0.3732134314637103
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.38510736183933253,
+            "sd": 0.0433286922318091,
+            "min": 0.3355766956821287,
+            "max": 0.4159890993385524,
+            "values": [
+              0.3355766956821287,
+              0.40375629049731643,
+              0.4159890993385524
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.006098698821191406,
+            "sd": 0.04557069672276076,
+            "min": -0.04742258136840266,
+            "max": 0.042775667874842105,
+            "values": [
+              -0.04742258136840266,
+              -0.013649182970013662,
+              0.042775667874842105
+            ]
+          },
+          "positive_pairs": 1
+        },
+        "micro_f1": {
+          "ruSciBERT": {
+            "mean": 0.44285119337430456,
+            "sd": 0.02173032506599389,
+            "min": 0.4243614931237721,
+            "max": 0.466786355475763,
+            "values": [
+              0.4374057315233786,
+              0.466786355475763,
+              0.4243614931237721
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.4446811438332803,
+            "sd": 0.013486801237112449,
+            "min": 0.4326923076923077,
+            "max": 0.4592833876221498,
+            "values": [
+              0.4326923076923077,
+              0.44206773618538325,
+              0.4592833876221498
+            ]
+          },
+          "paired_delta": {
+            "mean": 0.001829950458975697,
+            "sd": 0.030353904717045476,
+            "min": -0.024718619290379773,
+            "max": 0.03492189449837774,
+            "values": [
+              -0.004713423831070873,
+              -0.024718619290379773,
+              0.03492189449837774
+            ]
+          },
+          "positive_pairs": 1
+        },
+        "exact": {
+          "ruSciBERT": {
+            "mean": 0.08205128205128205,
+            "sd": 0.011750194089630359,
+            "min": 0.06923076923076923,
+            "max": 0.09230769230769231,
+            "values": [
+              0.06923076923076923,
+              0.09230769230769231,
+              0.08461538461538462
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.06153846153846154,
+            "sd": 0.015384615384615385,
+            "min": 0.046153846153846156,
+            "max": 0.07692307692307693,
+            "values": [
+              0.046153846153846156,
+              0.06153846153846154,
+              0.07692307692307693
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.020512820512820513,
+            "sd": 0.011750194089630359,
+            "min": -0.03076923076923077,
+            "max": -0.007692307692307693,
+            "values": [
+              -0.023076923076923078,
+              -0.03076923076923077,
+              -0.007692307692307693
+            ]
+          },
+          "positive_pairs": 0
+        }
+      }
+    },
+    "ioffe_ftt_ru": {
+      "bce": {
+        "macro_f1": {
+          "ruSciBERT": {
+            "mean": 0.24497563541661213,
+            "sd": 0.006237968478182203,
+            "min": 0.23791024236807373,
+            "max": 0.24972176366003315,
+            "values": [
+              0.23791024236807373,
+              0.2472949002217295,
+              0.24972176366003315
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.2506343232009114,
+            "sd": 0.01257500868705753,
+            "min": 0.2361481813205951,
+            "max": 0.25874030407094717,
+            "values": [
+              0.2361481813205951,
+              0.25874030407094717,
+              0.257014484211192
+            ]
+          },
+          "paired_delta": {
+            "mean": 0.005658687784299288,
+            "sd": 0.006753653053107206,
+            "min": -0.0017620610474786413,
+            "max": 0.011445403849217661,
+            "values": [
+              -0.0017620610474786413,
+              0.011445403849217661,
+              0.007292720551158843
+            ]
+          },
+          "positive_pairs": 2
+        },
+        "micro_f1": {
+          "ruSciBERT": {
+            "mean": 0.7704448891204312,
+            "sd": 0.009295180017323346,
+            "min": 0.7605633802816901,
+            "max": 0.7790143084260731,
+            "values": [
+              0.7605633802816901,
+              0.7717569786535303,
+              0.7790143084260731
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.764540492738498,
+            "sd": 0.0028133864081519005,
+            "min": 0.7614678899082569,
+            "max": 0.7669902912621359,
+            "values": [
+              0.7669902912621359,
+              0.7651632970451011,
+              0.7614678899082569
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.005904396381933223,
+            "sd": 0.012001519378839469,
+            "min": -0.017546418517816242,
+            "max": 0.006426910980445788,
+            "values": [
+              0.006426910980445788,
+              -0.006593681608429214,
+              -0.017546418517816242
+            ]
+          },
+          "positive_pairs": 1
+        },
+        "exact": {
+          "ruSciBERT": {
+            "mean": 0.5258215962441315,
+            "sd": 0.023474178403755874,
+            "min": 0.5023474178403756,
+            "max": 0.5492957746478874,
+            "values": [
+              0.5023474178403756,
+              0.5492957746478874,
+              0.5258215962441315
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.49452269170579033,
+            "sd": 0.028685919843229067,
+            "min": 0.4694835680751174,
+            "max": 0.5258215962441315,
+            "values": [
+              0.5258215962441315,
+              0.48826291079812206,
+              0.4694835680751174
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.031298904538341187,
+            "sd": 0.04749292928166988,
+            "min": -0.061032863849765306,
+            "max": 0.023474178403755874,
+            "values": [
+              0.023474178403755874,
+              -0.061032863849765306,
+              -0.05633802816901412
+            ]
+          },
+          "positive_pairs": 1
+        }
+      },
+      "focal": {
+        "macro_f1": {
+          "ruSciBERT": {
+            "mean": 0.2599922223628127,
+            "sd": 0.028358514098070213,
+            "min": 0.23181882936654138,
+            "max": 0.2885323014117108,
+            "values": [
+              0.2596255363101859,
+              0.23181882936654138,
+              0.2885323014117108
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.24955988558577863,
+            "sd": 0.010944135928901639,
+            "min": 0.23723866572703783,
+            "max": 0.2581525249402803,
+            "values": [
+              0.2581525249402803,
+              0.23723866572703783,
+              0.25328846609001776
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.010432336777034082,
+            "sd": 0.02176202385997999,
+            "min": -0.03524383532169306,
+            "max": 0.0054198363604964495,
+            "values": [
+              -0.0014730113699056302,
+              0.0054198363604964495,
+              -0.03524383532169306
+            ]
+          },
+          "positive_pairs": 1
+        },
+        "micro_f1": {
+          "ruSciBERT": {
+            "mean": 0.7521419525240091,
+            "sd": 0.008741822678107683,
+            "min": 0.7426900584795322,
+            "max": 0.7599364069952306,
+            "values": [
+              0.7426900584795322,
+              0.7599364069952306,
+              0.7537993920972644
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.762467204241376,
+            "sd": 0.012030587910566335,
+            "min": 0.7489114658925979,
+            "max": 0.771875,
+            "values": [
+              0.7666151468315301,
+              0.771875,
+              0.7489114658925979
+            ]
+          },
+          "paired_delta": {
+            "mean": 0.010325251717366942,
+            "sd": 0.014474101165283696,
+            "min": -0.004887926204666493,
+            "max": 0.023925088351997914,
+            "values": [
+              0.023925088351997914,
+              0.011938593004769404,
+              -0.004887926204666493
+            ]
+          },
+          "positive_pairs": 2
+        },
+        "exact": {
+          "ruSciBERT": {
+            "mean": 0.4538341158059468,
+            "sd": 0.05640319652876399,
+            "min": 0.39906103286384975,
+            "max": 0.5117370892018779,
+            "values": [
+              0.39906103286384975,
+              0.5117370892018779,
+              0.4507042253521127
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.4726134585289515,
+            "sd": 0.050200359725650845,
+            "min": 0.41784037558685444,
+            "max": 0.5164319248826291,
+            "values": [
+              0.4835680751173709,
+              0.5164319248826291,
+              0.41784037558685444
+            ]
+          },
+          "paired_delta": {
+            "mean": 0.018779342723004706,
+            "sd": 0.05993964945917233,
+            "min": -0.032863849765258246,
+            "max": 0.08450704225352113,
+            "values": [
+              0.08450704225352113,
+              0.0046948356807512415,
+              -0.032863849765258246
+            ]
+          },
+          "positive_pairs": 2
+        }
+      }
+    },
+    "tmf_ru": {
+      "bce": {
+        "macro_f1": {
+          "ruSciBERT": {
+            "mean": 0.2220780200191965,
+            "sd": 0.01366568381744821,
+            "min": 0.2084533113944879,
+            "max": 0.23578431372549016,
+            "values": [
+              0.2219964349376114,
+              0.23578431372549016,
+              0.2084533113944879
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.2151807068060938,
+            "sd": 0.02139298256145061,
+            "min": 0.1907683647621728,
+            "max": 0.23065610859728505,
+            "values": [
+              0.1907683647621728,
+              0.23065610859728505,
+              0.22411764705882353
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.00689731321310269,
+            "sd": 0.023496206904999817,
+            "min": -0.031228070175438605,
+            "max": 0.015664335664335644,
+            "values": [
+              -0.031228070175438605,
+              -0.00512820512820511,
+              0.015664335664335644
+            ]
+          },
+          "positive_pairs": 1
+        },
+        "micro_f1": {
+          "ruSciBERT": {
+            "mean": 0.7476190476190476,
+            "sd": 0.01081696827771481,
+            "min": 0.74,
+            "max": 0.76,
+            "values": [
+              0.7428571428571429,
+              0.76,
+              0.74
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.7452830188679245,
+            "sd": 0.008170050979098509,
+            "min": 0.7358490566037735,
+            "max": 0.75,
+            "values": [
+              0.75,
+              0.75,
+              0.7358490566037735
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.002336028751123117,
+            "sd": 0.008714345880894323,
+            "min": -0.010000000000000009,
+            "max": 0.0071428571428571175,
+            "values": [
+              0.0071428571428571175,
+              -0.010000000000000009,
+              -0.004150943396226459
+            ]
+          },
+          "positive_pairs": 1
+        },
+        "exact": {
+          "ruSciBERT": {
+            "mean": 0.4166666666666667,
+            "sd": 0.027777777777777762,
+            "min": 0.3888888888888889,
+            "max": 0.4444444444444444,
+            "values": [
+              0.4166666666666667,
+              0.4444444444444444,
+              0.3888888888888889
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.37962962962962965,
+            "sd": 0.016037507477489613,
+            "min": 0.3611111111111111,
+            "max": 0.3888888888888889,
+            "values": [
+              0.3888888888888889,
+              0.3888888888888889,
+              0.3611111111111111
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.037037037037037035,
+            "sd": 0.01603750747748958,
+            "min": -0.055555555555555525,
+            "max": -0.02777777777777779,
+            "values": [
+              -0.02777777777777779,
+              -0.055555555555555525,
+              -0.02777777777777779
+            ]
+          },
+          "positive_pairs": 0
+        }
+      },
+      "focal": {
+        "macro_f1": {
+          "ruSciBERT": {
+            "mean": 0.2331193954811163,
+            "sd": 0.013494537559429177,
+            "min": 0.21753731343283583,
+            "max": 0.24095022624434392,
+            "values": [
+              0.24095022624434392,
+              0.24087064676616912,
+              0.21753731343283583
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.2145867814837544,
+            "sd": 0.012522120719870572,
+            "min": 0.20565610859728506,
+            "max": 0.2289002557544757,
+            "values": [
+              0.20565610859728506,
+              0.2289002557544757,
+              0.20920398009950247
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.01853261399736188,
+            "sd": 0.014629355781716208,
+            "min": -0.035294117647058865,
+            "max": -0.00833333333333336,
+            "values": [
+              -0.035294117647058865,
+              -0.011970391011693421,
+              -0.00833333333333336
+            ]
+          },
+          "positive_pairs": 0
+        },
+        "micro_f1": {
+          "ruSciBERT": {
+            "mean": 0.7498795459363617,
+            "sd": 0.0320173017149509,
+            "min": 0.7272727272727273,
+            "max": 0.7865168539325843,
+            "values": [
+              0.7272727272727273,
+              0.7358490566037735,
+              0.7865168539325843
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.7387299169477387,
+            "sd": 0.027968768639368133,
+            "min": 0.7142857142857143,
+            "max": 0.7692307692307693,
+            "values": [
+              0.7326732673267327,
+              0.7142857142857143,
+              0.7692307692307693
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.011149628988622965,
+            "sd": 0.014491542522575352,
+            "min": -0.02156334231805923,
+            "max": 0.005400540054005365,
+            "values": [
+              0.005400540054005365,
+              -0.02156334231805923,
+              -0.01728608470181503
+            ]
+          },
+          "positive_pairs": 1
+        },
+        "exact": {
+          "ruSciBERT": {
+            "mean": 0.4537037037037037,
+            "sd": 0.11226255234242725,
+            "min": 0.3888888888888889,
+            "max": 0.5833333333333334,
+            "values": [
+              0.3888888888888889,
+              0.3888888888888889,
+              0.5833333333333334
+            ]
+          },
+          "ruPhysBERT": {
+            "mean": 0.42592592592592593,
+            "sd": 0.08929306260178663,
+            "min": 0.3611111111111111,
+            "max": 0.5277777777777778,
+            "values": [
+              0.3888888888888889,
+              0.3611111111111111,
+              0.5277777777777778
+            ]
+          },
+          "paired_delta": {
+            "mean": -0.02777777777777779,
+            "sd": 0.02777777777777779,
+            "min": -0.05555555555555558,
+            "max": 0.0,
+            "values": [
+              0.0,
+              -0.02777777777777779,
+              -0.05555555555555558
+            ]
+          },
+          "positive_pairs": 0
+        }
+      }
+    }
+  },
+  "sha256": {
+    "notebooks/46_pacs_encoders.ipynb": "43071aeb493490b08bcf037af0ba1df7edd39b4100d0019beebb776511071658",
+    "artifacts/experiments/pacs_repair_20261215/dataset.jsonl": "1dc6b59b9819a1c001d310595c9510878938e4d7d41b024e7895f226ee4536e3",
+    "artifacts/experiments/pacs_repeat_20261216/plan.json": "b324998a30336a04f8140a73cc1c84b7a709d3a300b46c29a6d2c264009bf8f6",
+    "artifacts/experiments/pacs_repair_20261215/encoders/sci_bce/result.json": "26ef924ff16c482e860e5355ae589295f6e193b2e4785f130145501b735f650d",
+    "artifacts/experiments/pacs_repair_20261215/encoders/sci_bce/model.safetensors": "e93ec431ef3dc7942ccf01c60976c1a1248477d42d231e4339a48cc1b5e951ea",
+    "artifacts/experiments/pacs_repair_20261215/encoders/sci_bce/head.safetensors": "facd3234a10cd286dd459b56c4930f864cd2cf2440c36c57ec4927b63ee08fec",
+    "artifacts/experiments/pacs_repair_20261215/encoders/sci_bce/config.json": "a812831e56178df468545cdf4613bffb89d491f86cec9ff167d45de641c84053",
+    "artifacts/experiments/pacs_repair_20261215/encoders/sci_bce/tokenizer.json": "c48a94e526eb3f84ac25fc4787cb2de4651c9ed0ed28e5167be6732b6033372a",
+    "artifacts/experiments/pacs_repair_20261215/encoders/sci_bce/predictions.jsonl": "66764c8fd835e068b75f2688cbd71f17d08a23f6df59aeb6b6dc914a7d26875a",
+    "artifacts/experiments/pacs_repair_20261215/encoders/phys_bce/result.json": "3215ab6753c05136c6f89757ca4824772a32121ce89aa9621b5f4158e830ad5e",
+    "artifacts/experiments/pacs_repair_20261215/encoders/phys_bce/model.safetensors": "b1b4a70a0b9fd9ea5b0e475620f8f0dda122507132cdb8f583cb0e02880c2109",
+    "artifacts/experiments/pacs_repair_20261215/encoders/phys_bce/head.safetensors": "38df3be760047c72ad65fbf4e98bd0f8cdcee95abd2bf91af35dd74cc10c98d6",
+    "artifacts/experiments/pacs_repair_20261215/encoders/phys_bce/config.json": "a812831e56178df468545cdf4613bffb89d491f86cec9ff167d45de641c84053",
+    "artifacts/experiments/pacs_repair_20261215/encoders/phys_bce/tokenizer.json": "c48a94e526eb3f84ac25fc4787cb2de4651c9ed0ed28e5167be6732b6033372a",
+    "artifacts/experiments/pacs_repair_20261215/encoders/phys_bce/predictions.jsonl": "e869fd344656e28863eae514e346b4075b34937bfeb33c483c191da55d157560",
+    "artifacts/experiments/pacs_repair_20261215/encoders/sci_focal/result.json": "5084e935f974d4c6a815b3452ff35a8f8baf08203f14cead47b54611a13711fa",
+    "artifacts/experiments/pacs_repair_20261215/encoders/sci_focal/model.safetensors": "fa7f08d2bfe9d11b2deefac37593a9c651fc4db2bffd5707a8f0ba348f0bde01",
+    "artifacts/experiments/pacs_repair_20261215/encoders/sci_focal/head.safetensors": "dcba37e017b92cb117c2dc6d63392658c8be4c4d48a14ccf2cf6d4869d961c6d",
+    "artifacts/experiments/pacs_repair_20261215/encoders/sci_focal/config.json": "a812831e56178df468545cdf4613bffb89d491f86cec9ff167d45de641c84053",
+    "artifacts/experiments/pacs_repair_20261215/encoders/sci_focal/tokenizer.json": "c48a94e526eb3f84ac25fc4787cb2de4651c9ed0ed28e5167be6732b6033372a",
+    "artifacts/experiments/pacs_repair_20261215/encoders/sci_focal/predictions.jsonl": "95bf68d912811e1c0ab7c7e5d6d00726f0db3ce82f5feeee1d40d49948678966",
+    "artifacts/experiments/pacs_repair_20261215/encoders/phys_focal/result.json": "e619dbe878b865da6736538e0209597cedf9db060d698aa89f1ec498cba4b57d",
+    "artifacts/experiments/pacs_repair_20261215/encoders/phys_focal/model.safetensors": "af4460156094ec456e7bd85b3082eca9fe30613a5cee8a3342f5d5b1177ffd4a",
+    "artifacts/experiments/pacs_repair_20261215/encoders/phys_focal/head.safetensors": "9c097464bfea4579f0c6010d0b6018a389042cab1e3c4325566097a2116298b9",
+    "artifacts/experiments/pacs_repair_20261215/encoders/phys_focal/config.json": "a812831e56178df468545cdf4613bffb89d491f86cec9ff167d45de641c84053",
+    "artifacts/experiments/pacs_repair_20261215/encoders/phys_focal/tokenizer.json": "c48a94e526eb3f84ac25fc4787cb2de4651c9ed0ed28e5167be6732b6033372a",
+    "artifacts/experiments/pacs_repair_20261215/encoders/phys_focal/predictions.jsonl": "5455dc92162bd16192be0896c6f1b9bdc12473e148a56865f2b369486ce0b7a8",
+    "artifacts/experiments/pacs_repeat_20261216/137/sci_bce/result.json": "d6ae7fce4e1e9fad145d196a596c9cb0b9bcc63983351c593db44d78b5d66955",
+    "artifacts/experiments/pacs_repeat_20261216/137/sci_bce/model.safetensors": "31250cd1e57b12d9faf0948966793211119f9ff8efb284d41fb0db8a67fa009a",
+    "artifacts/experiments/pacs_repeat_20261216/137/sci_bce/head.safetensors": "39732a34edfbf21327c0ce57326aa4491509696f769b4ce041aae5353e3f9f0e",
+    "artifacts/experiments/pacs_repeat_20261216/137/sci_bce/config.json": "a812831e56178df468545cdf4613bffb89d491f86cec9ff167d45de641c84053",
+    "artifacts/experiments/pacs_repeat_20261216/137/sci_bce/tokenizer.json": "c48a94e526eb3f84ac25fc4787cb2de4651c9ed0ed28e5167be6732b6033372a",
+    "artifacts/experiments/pacs_repeat_20261216/137/sci_bce/predictions.jsonl": "5bdfdedcaed8966f74a7d927f07ae0ce3eae57ac3af12ea52c808924cca3ffeb",
+    "artifacts/experiments/pacs_repeat_20261216/137/phys_bce/result.json": "b0bce56aac9cad695d891145a44ac4dc3e3b9b91e2a0c3fc4773a206250380d7",
+    "artifacts/experiments/pacs_repeat_20261216/137/phys_bce/model.safetensors": "b0a4609d867192ff03180ee5d7ff8a47da66876b8ce6ddda00d270c308f83c72",
+    "artifacts/experiments/pacs_repeat_20261216/137/phys_bce/head.safetensors": "74a57d3e4e51ebb14c2693548bc16f8a168dbe9cd202501a8a352fb61f6b20ed",
+    "artifacts/experiments/pacs_repeat_20261216/137/phys_bce/config.json": "a812831e56178df468545cdf4613bffb89d491f86cec9ff167d45de641c84053",
+    "artifacts/experiments/pacs_repeat_20261216/137/phys_bce/tokenizer.json": "c48a94e526eb3f84ac25fc4787cb2de4651c9ed0ed28e5167be6732b6033372a",
+    "artifacts/experiments/pacs_repeat_20261216/137/phys_bce/predictions.jsonl": "19ab0f7a22b6310a4b628733911811239dc2a15f360f6de5936fa9b15205fd09",
+    "artifacts/experiments/pacs_repeat_20261216/137/sci_focal/result.json": "30edfa7bfacc5398a0ffa8b33f8872cdb19404009583566deb8512015acdb830",
+    "artifacts/experiments/pacs_repeat_20261216/137/sci_focal/model.safetensors": "23df4fbebc56426f94a91d3cf6ed6974a8de040278c3bc45c808e34f387a9728",
+    "artifacts/experiments/pacs_repeat_20261216/137/sci_focal/head.safetensors": "eac4f65dbef73981772deacbe3bb1b14d3eb34aa40065c01efed84a79e2c1505",
+    "artifacts/experiments/pacs_repeat_20261216/137/sci_focal/config.json": "a812831e56178df468545cdf4613bffb89d491f86cec9ff167d45de641c84053",
+    "artifacts/experiments/pacs_repeat_20261216/137/sci_focal/tokenizer.json": "c48a94e526eb3f84ac25fc4787cb2de4651c9ed0ed28e5167be6732b6033372a",
+    "artifacts/experiments/pacs_repeat_20261216/137/sci_focal/predictions.jsonl": "cb97240ba63d51f4c17d4965d8ee86564196f41088987d010c93bee4023b3f18",
+    "artifacts/experiments/pacs_repeat_20261216/137/phys_focal/result.json": "d6aa8833a049c6c49437ed6e32abf0cf459e22853f9a03047aea9a26de4baf57",
+    "artifacts/experiments/pacs_repeat_20261216/137/phys_focal/model.safetensors": "fa38349fce57234424abf2c8ccb89f8b9835275c84cad79f5a00e3fd0fc8836e",
+    "artifacts/experiments/pacs_repeat_20261216/137/phys_focal/head.safetensors": "3d9223a4693ba3aebe85137fbcbc17527a0e585eb6e21f64d838a019ebc0f5ca",
+    "artifacts/experiments/pacs_repeat_20261216/137/phys_focal/config.json": "a812831e56178df468545cdf4613bffb89d491f86cec9ff167d45de641c84053",
+    "artifacts/experiments/pacs_repeat_20261216/137/phys_focal/tokenizer.json": "c48a94e526eb3f84ac25fc4787cb2de4651c9ed0ed28e5167be6732b6033372a",
+    "artifacts/experiments/pacs_repeat_20261216/137/phys_focal/predictions.jsonl": "1e9f52e307e744e95a8925063cc9b6378f5b710285868bc3301b5ccac186ba97",
+    "artifacts/experiments/pacs_repeat_20261216/2026/sci_bce/result.json": "f0057216126a4dbb4d256ec5516f8c7ae3f9aa99558c59ec2dcade5b0e6e5992",
+    "artifacts/experiments/pacs_repeat_20261216/2026/sci_bce/model.safetensors": "981a07a935cb5639db2dad57fd4e1bc68cb67026cf876d3dba059fdaa366a85b",
+    "artifacts/experiments/pacs_repeat_20261216/2026/sci_bce/head.safetensors": "3f0dd32fba649a3ba7628275722306951c576e40833f32b0d3af0fff2a7b2f9d",
+    "artifacts/experiments/pacs_repeat_20261216/2026/sci_bce/config.json": "a812831e56178df468545cdf4613bffb89d491f86cec9ff167d45de641c84053",
+    "artifacts/experiments/pacs_repeat_20261216/2026/sci_bce/tokenizer.json": "c48a94e526eb3f84ac25fc4787cb2de4651c9ed0ed28e5167be6732b6033372a",
+    "artifacts/experiments/pacs_repeat_20261216/2026/sci_bce/predictions.jsonl": "223f501204548411df05440e08337cc423d111f119c09cdc4389d91cf850f8f3",
+    "artifacts/experiments/pacs_repeat_20261216/2026/phys_bce/result.json": "3bdc68168f2212730a25d1303df8d2fefe41990ec60f3d7dbb998e6981084e3f",
+    "artifacts/experiments/pacs_repeat_20261216/2026/phys_bce/model.safetensors": "7603bc2054b9bf42d26296e440badb7be2d785b77aea9a3f507a0630cb57bfe9",
+    "artifacts/experiments/pacs_repeat_20261216/2026/phys_bce/head.safetensors": "427120b940909082551242ad2ce254b27873babe3412ab67e65e316dc7a67ffc",
+    "artifacts/experiments/pacs_repeat_20261216/2026/phys_bce/config.json": "a812831e56178df468545cdf4613bffb89d491f86cec9ff167d45de641c84053",
+    "artifacts/experiments/pacs_repeat_20261216/2026/phys_bce/tokenizer.json": "c48a94e526eb3f84ac25fc4787cb2de4651c9ed0ed28e5167be6732b6033372a",
+    "artifacts/experiments/pacs_repeat_20261216/2026/phys_bce/predictions.jsonl": "98e84d8d967e6a6168b32d98324b864c6a7c106454254865102dece5c6f075ce",
+    "artifacts/experiments/pacs_repeat_20261216/2026/sci_focal/result.json": "b1ad25297043694079d4a5d4f927845ee641d5e32b80ef9e19320e333cd3142a",
+    "artifacts/experiments/pacs_repeat_20261216/2026/sci_focal/model.safetensors": "60ce6dc4988c23190fdd7c65c0c5c0b725362167750ce4235be6527f1f0bc2db",
+    "artifacts/experiments/pacs_repeat_20261216/2026/sci_focal/head.safetensors": "4009867171cf6d8dd6d6e74cf179671aac44577be505692b7a310cf6ed2df69d",
+    "artifacts/experiments/pacs_repeat_20261216/2026/sci_focal/config.json": "a812831e56178df468545cdf4613bffb89d491f86cec9ff167d45de641c84053",
+    "artifacts/experiments/pacs_repeat_20261216/2026/sci_focal/tokenizer.json": "c48a94e526eb3f84ac25fc4787cb2de4651c9ed0ed28e5167be6732b6033372a",
+    "artifacts/experiments/pacs_repeat_20261216/2026/sci_focal/predictions.jsonl": "c9d2f2f49a60c6353b11eb9af4cc36e5eeda0f6a158850d8b3d5315f84928a0a",
+    "artifacts/experiments/pacs_repeat_20261216/2026/phys_focal/result.json": "4d976b69f1097dc4d1469211c532de6435a0a568703b2a15e8a62a6fc03dbff4",
+    "artifacts/experiments/pacs_repeat_20261216/2026/phys_focal/model.safetensors": "bebae5a25cbb7b27585853bf0e96767bc3e3da458f33fa0886eff79cf941bdd3",
+    "artifacts/experiments/pacs_repeat_20261216/2026/phys_focal/head.safetensors": "d7c67578e3dcf984028fcab0d326575da44163a7372134e3982d0be9e1bb1d31",
+    "artifacts/experiments/pacs_repeat_20261216/2026/phys_focal/config.json": "a812831e56178df468545cdf4613bffb89d491f86cec9ff167d45de641c84053",
+    "artifacts/experiments/pacs_repeat_20261216/2026/phys_focal/tokenizer.json": "c48a94e526eb3f84ac25fc4787cb2de4651c9ed0ed28e5167be6732b6033372a",
+    "artifacts/experiments/pacs_repeat_20261216/2026/phys_focal/predictions.jsonl": "a7a359a8b4d243530ad344a25241d5e9f1595165f727478c1be15a35f809d285"
+  }
+}
