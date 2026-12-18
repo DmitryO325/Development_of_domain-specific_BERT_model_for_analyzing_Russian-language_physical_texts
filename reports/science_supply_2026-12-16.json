@@ -1,0 +1,142 @@
+{
+  "as_of": "2026-12-16",
+  "scope": "Локальная проверка запаса русскоязычных общенаучных текстов перед сравнением режимов MLM. Не назначает допусков к обучению и не изменяет реестры.",
+  "registry": {
+    "method": "В журнале operation_decisions для ml_training отброшены решения, на которые указывают supersedes_decision_id. Для оставшихся записей allowed статьи определены по subject_id → artifact_record_id → work_id. Учитывается уникальная работа. Проверяется наличие решения, без переноса его условий на новый запуск.",
+    "works": 37742,
+    "training_decisions": 17490,
+    "superseded_training_decisions": 3304,
+    "current_allowed_training_decisions": 14186,
+    "current_allowed_unique_works": 14186,
+    "by_source": {
+      "S02_JETP_LETTERS_RU": 5083,
+      "S04_JETP_RU": 2070,
+      "S05_IOFFE_FTT_RU": 7033
+    },
+    "current_allowed_outside_three_physics_journals": 0,
+    "reserved_works": 4660,
+    "jinr": {
+      "registered_works": 78,
+      "representations": {
+        "plain_text": 77,
+        "ocr_text": 1
+      },
+      "raw_text_tokens": 950268,
+      "reserved_by_work_id": 56,
+      "unreserved_by_work_id": 22,
+      "unreserved_raw_text_tokens": 198774,
+      "with_training_decision_allowed": 0,
+      "caution": "Среди 78 работ есть физические статьи, препринты, материалы сборников и тезисы. Отсутствие в резерве не подтверждает пригодность для смешанного обучения."
+    }
+  },
+  "metadata": {
+    "source": "Снимок ОИЯИ от 6 декабря 2026 года. Проверены контрольные суммы всех страниц и уникальность идентификаторов карточек.",
+    "pages": 67,
+    "records": 6682,
+    "article_records": 4400,
+    "previous_selection": 123,
+    "experiment_51": 63,
+    "keyword_records": 682,
+    "keyword_overlap_with_51": 1,
+    "stages": {
+      "abstracts_after_51": {
+        "records": 4215,
+        "tokens": 784012
+      },
+      "ru_300": {
+        "records": 3912,
+        "tokens": 755011
+      },
+      "excluding_screen_and_keywords": {
+        "records": 3228,
+        "tokens": 619110
+      },
+      "excluding_registry": {
+        "records": 3052,
+        "tokens": 584498
+      },
+      "excluding_physics_flags": {
+        "records": 1244,
+        "tokens": 270514
+      },
+      "selected_rubrics": {
+        "records": 439,
+        "tokens": 101079
+      },
+      "distinct_abstracts": {
+        "records": 438,
+        "tokens": 100984
+      },
+      "without_lexical_markers": {
+        "records": 196,
+        "tokens": 38263
+      }
+    },
+    "rules": {
+      "abstracts_after_51": "Язык публикации ru, тип Article, исключены все 63 работы опыта 51. Выбрана непустая аннотация dc.description.abstract с наибольшим числом кириллических букв русского алфавита, при равенстве первая. Включает физику и повторы.",
+      "ru_300": "Длина после удаления крайних пробелов минимум 300 символов. Более 60% букв составляют русские буквы.",
+      "excluding_screen_and_keywords": "Исключены по идентификатору ОИЯИ все 123 записи предварительного отбора от 4 декабря и 682 записи из набора ключевых слов с ТМФ и СГУ, включая обучающую часть.",
+      "excluding_registry": "Исключены совпадения с любым work_id из works по хотя бы одному из полей DOI, EDN или заголовок. DOI и EDN приведены к нижнему регистру, у DOI снят префикс http(s)://(dx.)doi.org/. Заголовок приведён к нижнему регистру, ё заменено на е, последовательности символов вне [a-zа-я0-9] заменены пробелом. Сопоставлены все значения полей карточки.",
+      "excluding_physics_flags": "В полях local.Rubric и local.udc исключены совпадения с регулярным выражением физик|physics|^53 без учёта регистра.",
+      "selected_rubrics": "Точное совпадение хотя бы одного значения local.Rubric с перечнем ниже. Это предварительный фильтр, его полнота не установлена.",
+      "distinct_abstracts": "Сравнение аннотаций после той же нормализации, что у заголовков. В каждой группе сохранена первая запись в лексикографическом порядке идентификаторов.",
+      "without_lexical_markers": "Дополнительная оценка чувствительности. Исключены совпадения с выражением lexical_markers без учёта регистра в исходной аннотации. Наличие или отсутствие этих фрагментов само по себе не определяет область исследования."
+    },
+    "rubrics": [
+      "Математика",
+      "Вычислительная математика",
+      "Химия",
+      "Биология",
+      "Молекулярная биология",
+      "Генетика",
+      "Информатика",
+      "Автоматика. Вычислительная техника",
+      "Кибернетика",
+      "Геология",
+      "Охрана окружающей среды. Экология человека",
+      "Географические науки",
+      "Геофизика",
+      "Медицина и здравоохранение",
+      "Клиническая медицина"
+    ],
+    "lexical_markers": "физик|протон|нейтрон|реактор|хадрон|адрон|пучк|рентген|излучени|детектор|ускорител|ядерн|позитрон|электронн|нуклон|лазер|квант",
+    "distinct_with_lexical_markers": 242,
+    "training_eligibility_assessed": false
+  },
+  "token_count": {
+    "method": "Локальный токенизатор опыта 28, без усечения, заполнителей и специальных токенов. Каждый файл или аннотация токенизированы отдельно без исправления разметки.",
+    "tokenizers": "0.22.2",
+    "python": "3.14.2",
+    "reference_experiment": 28,
+    "reference_subtokens": 85828389,
+    "example_share": 0.1,
+    "example_tokens_rounded": 8582839,
+    "all_abstracts_after_51_fraction_of_reference": 0.009134646579466848,
+    "distinct_candidates_fraction_of_reference": 0.0011765803969593324,
+    "note": "Доля 10% дана для оценки объёма при фиксированном бюджете. Пропорция не утверждена. Каждый текст учитывается однократно."
+  },
+  "limitations": [
+    "Пригодный для новой задачи общенаучный корпус не найден среди зарегистрированных решений ml_training. Готовность физического корпуса к повторному запуску отдельно не устанавливалась.",
+    "Оценка запаса ОИЯИ ограничена локальной выгрузкой и реестром. Не охватывает другие возможные источники. Числа для аннотаций и зарегистрированных полных текстов не складываются.",
+    "Тематика, качество, права, родственные публикации, пересечения по фрагментам с прежним обучением и оценкой требуют дополнительной проверки. Все 63 работы опыта 51 уже использовались для оценки и исключены из кандидатов на обучение и независимый тест.",
+    "Аннотации и полные тексты различаются жанром и длиной. Смена формата может повлиять на оценку смешанного обучения."
+  ],
+  "sha256": {
+    "artifacts/experiments/mlm_full_20261214_v1/checkpoint_final/tokenizer.json": "00f1def03cf0db997f746c9386d78d46c3758c7de4abb7a969853431df54b5d8",
+    "artifacts/experiments/mlm_full_20261214_v1/status.json": "d95439611f53cd9605653428ca251a94b59de8fa98d2a3ebe00114a0f3feacc6",
+    "manifests/imports/jinr_api/snapshots/metadata_20261206_v1/run.json": "10d64e26d2883bb57700a3fd70a0040ca3e1278f1f44d829b1e087d82454c9f8",
+    "data/processed/experiments/science_control_screen_20261204_v1/review.jsonl": "c7418ca5a11e409bdf8e5cb0c3e5cbf0c7bce0711bed4abb62a55b3604ec262c",
+    "data/processed/experiments/mlm_training_reserves_20261214_v1/reserved_work_ids.jsonl": "de0b06725090d1e262caa46b98b456c1e2620be42b0a0c90a185bcd35a535dbe",
+    "artifacts/experiments/mlm_science_20261215/order.json": "b019469009f2c5884f9aa818003fe81762ac20c8ddb310f358a1ff5789f34a92",
+    "artifacts/experiments/keywords_all_20261214/with_mathnet_sgu/dataset.jsonl": "e24046a540c4c54e927b4d3c8aa24f49fe734718360bd632517e7b7ac8acc3f5",
+    "manifests/works.jsonl": "f2c819be27e784430fd33bf59ffe29e7e9a462a2ff7097e887362bd0144461e5",
+    "manifests/artifacts.jsonl": "570d43d162e7fb893c629565f48be4caf084c21b332231834b5f4b6962380b1e",
+    "manifests/operation_decisions.jsonl": "eaf76facdfce52309a70e993f546df50f9b301af85731bda7c74004c2c85fd82"
+  },
+  "input_groups_sha256": {
+    "method": "SHA-256 от отсортированного списка SHA-256 исходных файлов в нижнем регистре, разделитель LF, включая завершающий LF.",
+    "metadata_20261206_v1_cache": "06237f6b5c54c96dc06f52742f2ef33305e2ec1caa9557310af39b5dd72275ac",
+    "metadata_20261206_v1_responses": "5e97e70e1f32d1f1c6acc5885f7eb98e2777e758661f5e2b36859b90dc63c411",
+    "registered_jinr_texts": "33e7730917820c3d9118c01608735b4648c8ec8caa896cb9b867c1902bbe7004"
+  }
+}

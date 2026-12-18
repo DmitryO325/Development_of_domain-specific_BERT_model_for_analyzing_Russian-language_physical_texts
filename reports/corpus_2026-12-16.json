@@ -1,0 +1,156 @@
+{
+  "as_of": "2026-12-16T12:49:11+03:00",
+  "source": "Снимок реестров works и artifacts. Сбор продолжается. Данные вне реестров не включены.",
+  "counting": "Работы по work_id без ссылок на дубликаты. Файлы PDF по уникальным SHA-256. TXT и OCR по успешно извлечённым записям полного текста и по разным work_id. Для одной работы возможно несколько версий.",
+  "limits": "Регистрация, наличие файла и совпадение байтов не определяют качество извлечения, жанр и возможность обучения.",
+  "registry_sha256": {
+    "manifests/works.jsonl": "f2c819be27e784430fd33bf59ffe29e7e9a462a2ff7097e887362bd0144461e5",
+    "manifests/artifacts.jsonl": "570d43d162e7fb893c629565f48be4caf084c21b332231834b5f4b6962380b1e"
+  },
+  "counts": {
+    "works": 37742,
+    "pdf_unique_sha256": 30736,
+    "works_with_pdf": 30735,
+    "txt_records": 15132,
+    "works_with_text": 15127,
+    "works_with_pdf_no_text": 15608,
+    "works_with_text_no_pdf": 0,
+    "works_without_pdf_or_text": 7007,
+    "records_by_representation": {
+      "plain_text": 9496,
+      "pdf": 30736,
+      "ocr_text": 5636
+    }
+  },
+  "by_source": {
+    "F04_JINR_ABSTRACTS_RU": {
+      "works": 3,
+      "pdf_unique_sha256": 3,
+      "works_with_pdf": 3,
+      "txt_records": 3,
+      "works_with_text": 3,
+      "works_with_pdf_no_text": 0,
+      "works_with_text_no_pdf": 0,
+      "works_without_pdf_or_text": 0,
+      "records_by_representation": {
+        "plain_text": 3,
+        "pdf": 3
+      }
+    },
+    "F04_JINR_ARTICLES_RU": {
+      "works": 55,
+      "pdf_unique_sha256": 55,
+      "works_with_pdf": 55,
+      "txt_records": 55,
+      "works_with_text": 55,
+      "works_with_pdf_no_text": 0,
+      "works_with_text_no_pdf": 0,
+      "works_without_pdf_or_text": 0,
+      "records_by_representation": {
+        "pdf": 55,
+        "plain_text": 54,
+        "ocr_text": 1
+      }
+    },
+    "F04_JINR_COLLECTIONS_RU": {
+      "works": 3,
+      "pdf_unique_sha256": 3,
+      "works_with_pdf": 3,
+      "txt_records": 3,
+      "works_with_text": 3,
+      "works_with_pdf_no_text": 0,
+      "works_with_text_no_pdf": 0,
+      "works_without_pdf_or_text": 0,
+      "records_by_representation": {
+        "pdf": 3,
+        "plain_text": 3
+      }
+    },
+    "F04_JINR_PREPRINTS_RU": {
+      "works": 17,
+      "pdf_unique_sha256": 17,
+      "works_with_pdf": 17,
+      "txt_records": 17,
+      "works_with_text": 17,
+      "works_with_pdf_no_text": 0,
+      "works_with_text_no_pdf": 0,
+      "works_without_pdf_or_text": 0,
+      "records_by_representation": {
+        "plain_text": 17,
+        "pdf": 17
+      }
+    },
+    "S01_UFN_RU": {
+      "works": 2625,
+      "pdf_unique_sha256": 2269,
+      "works_with_pdf": 2269,
+      "txt_records": 10,
+      "works_with_text": 10,
+      "works_with_pdf_no_text": 2259,
+      "works_with_text_no_pdf": 0,
+      "works_without_pdf_or_text": 356,
+      "records_by_representation": {
+        "pdf": 2269,
+        "ocr_text": 10
+      }
+    },
+    "S02_JETP_LETTERS_RU": {
+      "works": 11223,
+      "pdf_unique_sha256": 11224,
+      "works_with_pdf": 11223,
+      "txt_records": 5272,
+      "works_with_text": 5272,
+      "works_with_pdf_no_text": 5951,
+      "works_with_text_no_pdf": 0,
+      "works_without_pdf_or_text": 0,
+      "records_by_representation": {
+        "ocr_text": 5260,
+        "pdf": 11224,
+        "plain_text": 12
+      }
+    },
+    "S04_JETP_RU": {
+      "works": 6831,
+      "pdf_unique_sha256": 5609,
+      "works_with_pdf": 5609,
+      "txt_records": 2429,
+      "works_with_text": 2429,
+      "works_with_pdf_no_text": 3180,
+      "works_with_text_no_pdf": 0,
+      "works_without_pdf_or_text": 1222,
+      "records_by_representation": {
+        "plain_text": 2064,
+        "pdf": 5609,
+        "ocr_text": 365
+      }
+    },
+    "S05_IOFFE_FTT_RU": {
+      "works": 11584,
+      "pdf_unique_sha256": 11556,
+      "works_with_pdf": 11556,
+      "txt_records": 7343,
+      "works_with_text": 7338,
+      "works_with_pdf_no_text": 4218,
+      "works_with_text_no_pdf": 0,
+      "works_without_pdf_or_text": 28,
+      "records_by_representation": {
+        "plain_text": 7343,
+        "pdf": 11556
+      }
+    },
+    "S06_QUANTUM_ELECTRONICS_RU": {
+      "works": 5401,
+      "pdf_unique_sha256": 0,
+      "works_with_pdf": 0,
+      "txt_records": 0,
+      "works_with_text": 0,
+      "works_with_pdf_no_text": 0,
+      "works_with_text_no_pdf": 0,
+      "works_without_pdf_or_text": 5401,
+      "records_by_representation": {}
+    }
+  },
+  "files_checked": 45868,
+  "file_errors": 0,
+  "checks": "Размер файла и SHA-256 каждой записи PDF, plain_text и ocr_text со статусом успешного извлечения для текстов."
+}
