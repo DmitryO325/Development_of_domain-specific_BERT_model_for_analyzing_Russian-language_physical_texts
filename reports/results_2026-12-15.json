@@ -1,0 +1,484 @@
+{
+  "as_of": "2026-12-15",
+  "description": "Сводные результаты опытов. Доли и относительные изменения приведены в долях единицы. Статьи в разных задачах могут повторяться.",
+  "mlm_28": {
+    "eligible_articles": 13462,
+    "source_articles": {
+      "S04_JETP_RU": 1870,
+      "S05_IOFFE_FTT_RU": 6519,
+      "S02_JETP_LETTERS_RU": 5073
+    },
+    "total_articles_before_reserves": 14144,
+    "excluded": 682,
+    "subtokens": 85828389,
+    "steps": 43080,
+    "weights_sha256": "cd89e22bcc40710322a29d2555007a331679637e4cb783bfe2e03918ec3a34fd"
+  },
+  "mlm_48": {
+    "scope": "Повторное измерение на известных статьях. Равный вес каждой статьи, основной показатель на фрагментах. Интервалы по статьям для одной пары моделей.",
+    "baseline_sha256": "4fe0aa4316b1fedf1e213ff8688266af3ea79f8fd99884945c0be9c5984b89c1",
+    "max_tokens": 192,
+    "primary": "body",
+    "additional": "abstract",
+    "seeds": [
+      14721,
+      41201,
+      41202,
+      48203,
+      48204
+    ],
+    "mask_sha256": {
+      "body": "dc7a9c385548b49bbe1d5a26b66990de4c45f07edb5cf287a58ab445936ed81e",
+      "abstract": "25b2885659224a1d343c6af5885859a4c2370aa1e6f83a5413c79071aeeda0c7"
+    },
+    "draw_seed": 48,
+    "draws": 5000,
+    "n_articles": 279,
+    "body": {
+      "articles": 279,
+      "positions": 28230,
+      "loss": {
+        "ruSciBERT": 1.4440955172158685,
+        "ruPhysBERT": 1.3636134728305704,
+        "change": -0.08048204438529774,
+        "ci95": [
+          -0.0939729670352172,
+          -0.0673937370080951
+        ]
+      },
+      "top1": {
+        "ruSciBERT": 0.6948292666185178,
+        "ruPhysBERT": 0.7020499059577622,
+        "change": 0.0072206393392443245,
+        "ci95": [
+          0.0034633672688964313,
+          0.01098313556465314
+        ]
+      },
+      "top5": {
+        "ruSciBERT": 0.8489110901092353,
+        "ruPhysBERT": 0.8594986844479041,
+        "change": 0.01058759433866891,
+        "ci95": [
+          0.007978748633542034,
+          0.013329317912865495
+        ]
+      },
+      "perplexity": {
+        "relative_change": -0.07732852943155677,
+        "ci95": [
+          -0.08969262978218023,
+          -0.06517294711501499
+        ]
+      },
+      "improved_articles": 217,
+      "per_mask_loss_changes": [
+        -0.08524255987504199,
+        -0.07857786058350665,
+        -0.09045424883580579,
+        -0.08091307948253389,
+        -0.06722247314960035
+      ]
+    },
+    "abstract": {
+      "articles": 279,
+      "positions": 33565,
+      "loss": {
+        "ruSciBERT": 1.3214876323733091,
+        "ruPhysBERT": 1.2468425101849223,
+        "change": -0.07464512218838697,
+        "ci95": [
+          -0.08603127671433307,
+          -0.06334193160681946
+        ]
+      },
+      "top1": {
+        "ruSciBERT": 0.7232361839885294,
+        "ruPhysBERT": 0.7320647620352342,
+        "change": 0.008828578046704864,
+        "ci95": [
+          0.00535597805155613,
+          0.012420414316955928
+        ]
+      },
+      "top5": {
+        "ruSciBERT": 0.8636985016895112,
+        "ruPhysBERT": 0.8720751483129052,
+        "change": 0.008376646623393966,
+        "ci95": [
+          0.006085766466463841,
+          0.0107928950541918
+        ]
+      },
+      "perplexity": {
+        "relative_change": -0.07192721966716867,
+        "ci95": [
+          -0.08243446766368423,
+          -0.0613775258784593
+        ]
+      },
+      "improved_articles": 219,
+      "per_mask_loss_changes": [
+        -0.07119773143741417,
+        -0.0829675537178283,
+        -0.0658930045566657,
+        -0.07103417198183705,
+        -0.08213314924818953
+      ]
+    },
+    "body_by_source": {
+      "S02_JETP_LETTERS_RU": {
+        "articles": 5,
+        "improved_articles": 5,
+        "perplexity": {
+          "relative_change": -0.17217535347004367,
+          "ci95": [
+            -0.3113804756334125,
+            -0.0656873085305056
+          ]
+        }
+      },
+      "S04_JETP_RU": {
+        "articles": 81,
+        "improved_articles": 53,
+        "perplexity": {
+          "relative_change": -0.0534489906368864,
+          "ci95": [
+            -0.0778322154055818,
+            -0.02821035377822437
+          ]
+        }
+      },
+      "S05_IOFFE_FTT_RU": {
+        "articles": 193,
+        "improved_articles": 159,
+        "perplexity": {
+          "relative_change": -0.0846013558483046,
+          "ci95": [
+            -0.09807325774613555,
+            -0.07073652137645214
+          ]
+        }
+      }
+    },
+    "body_by_method": {
+      "OCR": {
+        "articles": 47,
+        "improved_articles": 36,
+        "perplexity": {
+          "relative_change": -0.0815863887918928,
+          "ci95": [
+            -0.11532014842585099,
+            -0.04702541749069183
+          ]
+        }
+      },
+      "текстовый слой": {
+        "articles": 232,
+        "improved_articles": 181,
+        "perplexity": {
+          "relative_change": -0.07646354422473135,
+          "ci95": [
+            -0.08878327810112249,
+            -0.06355803588418311
+          ]
+        }
+      }
+    }
+  },
+  "pacs_44_47": {
+    "counts": {
+      "train": 1955,
+      "dev": 408,
+      "test": 379,
+      "ufn": 1393
+    },
+    "journals": {
+      "ioffe_ftt_ru": {
+        "train": 1000,
+        "test": 213,
+        "dev": 240
+      },
+      "jetp_letters_ru": {
+        "train": 252
+      },
+      "jetp_ru": {
+        "train": 537,
+        "dev": 135,
+        "test": 130
+      },
+      "tmf_ru": {
+        "train": 166,
+        "dev": 33,
+        "test": 36
+      },
+      "ufn_ru": {
+        "ufn": 1393
+      }
+    },
+    "dataset_sha256": "1dc6b59b9819a1c001d310595c9510878938e4d7d41b024e7895f226ee4536e3",
+    "revised": 12,
+    "best_mix": "svm45+phys_focal:0.25",
+    "test": {
+      "metrics": {
+        "svm23": {
+          "n": 379,
+          "macro_f1": 0.6291470020852714,
+          "micro_f1": 0.7483974358974359,
+          "correct": 165,
+          "multi": 201,
+          "correct_multi": 65
+        },
+        "svm45": {
+          "n": 379,
+          "macro_f1": 0.6362801242879575,
+          "micro_f1": 0.7431781701444623,
+          "correct": 167,
+          "multi": 201,
+          "correct_multi": 63
+        },
+        "sci_bce": {
+          "n": 379,
+          "macro_f1": 0.4287526302273614,
+          "micro_f1": 0.5877976190476191,
+          "correct": 126,
+          "multi": 201,
+          "correct_multi": 29
+        },
+        "phys_bce": {
+          "n": 379,
+          "macro_f1": 0.45618259190361315,
+          "micro_f1": 0.6174603174603175,
+          "correct": 133,
+          "multi": 201,
+          "correct_multi": 33
+        },
+        "sci_focal": {
+          "n": 379,
+          "macro_f1": 0.4545390678391457,
+          "micro_f1": 0.602608098833219,
+          "correct": 108,
+          "multi": 201,
+          "correct_multi": 38
+        },
+        "phys_focal": {
+          "n": 379,
+          "macro_f1": 0.4204226790164151,
+          "micro_f1": 0.6122448979591837,
+          "correct": 123,
+          "multi": 201,
+          "correct_multi": 33
+        },
+        "svm45+phys_focal:0.25": {
+          "n": 379,
+          "macro_f1": 0.6315264578475931,
+          "micro_f1": 0.7493956486704271,
+          "correct": 169,
+          "multi": 201,
+          "correct_multi": 64
+        }
+      },
+      "macro_f1_change": {
+        "svm45 vs svm23": {
+          "difference": 0.007133122202686137,
+          "interval_95": [
+            -0.04249827755891238,
+            0.058611475476752044
+          ]
+        },
+        "phys_bce vs sci_bce": {
+          "difference": 0.02742996167625178,
+          "interval_95": [
+            0.0018157649219022937,
+            0.04629090633140073
+          ]
+        },
+        "phys_focal vs sci_focal": {
+          "difference": -0.0341163888227306,
+          "interval_95": [
+            -0.058752056538177166,
+            -0.010299908586494622
+          ]
+        },
+        "svm45+phys_focal:0.25 vs svm23": {
+          "difference": 0.0023794557623216805,
+          "interval_95": [
+            -0.04807549699251847,
+            0.056947526607604916
+          ]
+        }
+      }
+    },
+    "ufn": {
+      "metrics": {
+        "svm23": {
+          "n": 1393,
+          "macro_f1": 0.5682796464188378,
+          "micro_f1": 0.6166873192895498,
+          "correct": 365,
+          "multi": 850,
+          "correct_multi": 151
+        },
+        "svm45": {
+          "n": 1393,
+          "macro_f1": 0.6028574302713525,
+          "micro_f1": 0.6247748649189514,
+          "correct": 352,
+          "multi": 850,
+          "correct_multi": 160
+        },
+        "sci_bce": {
+          "n": 1393,
+          "macro_f1": 0.5581580295147913,
+          "micro_f1": 0.6034119225608587,
+          "correct": 310,
+          "multi": 850,
+          "correct_multi": 118
+        },
+        "phys_bce": {
+          "n": 1393,
+          "macro_f1": 0.556343700173084,
+          "micro_f1": 0.6022564102564103,
+          "correct": 346,
+          "multi": 850,
+          "correct_multi": 117
+        },
+        "sci_focal": {
+          "n": 1393,
+          "macro_f1": 0.5764761159801666,
+          "micro_f1": 0.5951107715813598,
+          "correct": 301,
+          "multi": 850,
+          "correct_multi": 128
+        },
+        "phys_focal": {
+          "n": 1393,
+          "macro_f1": 0.5388515190682324,
+          "micro_f1": 0.5846277990720193,
+          "correct": 332,
+          "multi": 850,
+          "correct_multi": 125
+        },
+        "svm45+phys_focal:0.25": {
+          "n": 1393,
+          "macro_f1": 0.618346311597624,
+          "micro_f1": 0.6438384252614312,
+          "correct": 387,
+          "multi": 850,
+          "correct_multi": 170
+        }
+      },
+      "macro_f1_change": {
+        "svm45 vs svm23": {
+          "difference": 0.034577783852514754,
+          "interval_95": [
+            0.017316132868505273,
+            0.0503635544471746
+          ]
+        },
+        "phys_bce vs sci_bce": {
+          "difference": -0.0018143293417073325,
+          "interval_95": [
+            -0.011971522745385627,
+            0.0075090176180420826
+          ]
+        },
+        "phys_focal vs sci_focal": {
+          "difference": -0.037624596911934205,
+          "interval_95": [
+            -0.05081534311872294,
+            -0.024113894122988935
+          ]
+        },
+        "svm45+phys_focal:0.25 vs svm23": {
+          "difference": 0.05006666517878622,
+          "interval_95": [
+            0.03157179896276622,
+            0.06748957099313174
+          ]
+        }
+      }
+    }
+  },
+  "summary_35": {
+    "test": 130,
+    "scores": {
+      "previous": {
+        "rouge1": 0.25329458942605526,
+        "rougeL": 0.15758226623559193
+      },
+      "candidate": {
+        "rouge1": 0.25757642109121875,
+        "rougeL": 0.16554520929228392
+      }
+    },
+    "paired_ci95": {
+      "rouge1": [
+        -0.00410852429855575,
+        0.012009287612043786
+      ],
+      "rougeL": [
+        0.0007297971825471326,
+        0.014611424427286919
+      ]
+    }
+  },
+  "keywords_25": {
+    "ranker": {
+      "articles": 541,
+      "articles_with_match": 415,
+      "f1_at_5": 0.3407023352494702
+    },
+    "tfidf_lexical": {
+      "articles": 541,
+      "articles_with_match": 372,
+      "f1_at_5": 0.2774480397400915
+    }
+  },
+  "keywords_tmf_42": {
+    "25": {
+      "articles": 123,
+      "articles_with_hit": 22,
+      "f1_at_5": 0.04106113611135132
+    },
+    "34": {
+      "articles": 123,
+      "articles_with_hit": 78,
+      "f1_at_5": 0.20696487740964065
+    }
+  },
+  "sgu_32_preliminary_checks": {
+    "candidates": 211,
+    "unique_known_ids": 210,
+    "missing_id": 1,
+    "subtokens": 1300557,
+    "unique_pdf_sha256": 211,
+    "unique_text_sha256": 211,
+    "mlm_train_work_id_overlap": 0,
+    "mlm_279_work_id_overlap": 0,
+    "reserve_entries_with_id": 4660,
+    "reserve_pdf_sha256_overlap": 0,
+    "reserve_work_id_overlap": 0,
+    "mlm_train_exact_text_sha256_overlap": 0
+  },
+  "sha256": {
+    "artifacts/experiments/keyword_release_20261214/metrics.json": "5300365176e1118e6ea274e6c796349e65d33ea087e1560bce6657766e54b12f",
+    "artifacts/experiments/keywords_tmf_20261215/metrics.json": "98a6e8d8cd2a1de96905e71fbd823218f46a852ab7a1184df149e9ba9dd3b2c0",
+    "artifacts/experiments/mlm_full_20261214_v1/articles.json": "6a17c5aa9488ae572e1d36ee70aa5682d92f94f9306b55cb6c0cc433491c77a7",
+    "artifacts/experiments/mlm_full_20261214_v1/status.json": "d95439611f53cd9605653428ca251a94b59de8fa98d2a3ebe00114a0f3feacc6",
+    "artifacts/experiments/mlm_paired_20261215/by_article.npz": "d2ea61fae7c872752dc472e885fe95835c5f0b3d791c0fe4bd10a4342ce1e3ae",
+    "artifacts/experiments/mlm_paired_20261215/masks.npz": "8949435f8b20d8f2b0e87d5b42bb36906e17ce08f46de6d68983a1320fffff8d",
+    "artifacts/experiments/mlm_paired_20261215/metrics.json": "3220eea3e4a587edfea239f85f86fc9e6d2d3a6d10c7026e94d635c5618565e5",
+    "artifacts/experiments/mlm_paired_20261215/protocol.json": "9f11c88cc4e09361dcd4f5d41c72a12c08938a2daf85a2b698cb1ebe9d2c16b9",
+    "artifacts/experiments/mlm_release_20261214/confirmation_protocol.json": "a1135207ad4fb6b7cdfadfda7cc059d3e77ddea77ea63e93d82044be9bf310e6",
+    "artifacts/experiments/pacs_repair_20261215/comparison/intervals.json": "cdc7d3e6e7c814051222b9e4fca7a6028224c558a96d8d2b90734db866307bde",
+    "artifacts/experiments/pacs_repair_20261215/comparison/metrics.json": "a257e034d5b5b4eabcd70a32818b2066dcb9bb6f24fe5251b8ad0d5402fe14d6",
+    "artifacts/experiments/pacs_repair_20261215/comparison/selection.json": "a0f1ddd64857b83d47dafdad3ece1e99a96763605bffbbcedabecefc461c722f",
+    "artifacts/experiments/pacs_repair_20261215/protocol.json": "fe6cd3262b5fb8c8fa7dbbff6efa0bd6ee36c7470d2562fa1adfb7372377ccac",
+    "artifacts/experiments/summarization_improvement_20261215/metrics.json": "a1eb6138bddde9603a2e334456750996fd9c52b79f332d0090a56c1eae349695",
+    "data/processed/experiments/mlm_training_reserves_20261214_v1/reserved_work_ids.jsonl": "de0b06725090d1e262caa46b98b456c1e2620be42b0a0c90a185bcd35a535dbe",
+    "data/processed/experiments/sgu_mlm_candidates_20261214_v1/physics_candidates.jsonl": "5d309155a5cf57ba03227ff5a4fd85e3a77ebcc327c0750b3b43cdc1f6bee2bb",
+    "notebooks/48_mlm_paired_evaluation.ipynb": "d5c6e31599494c5ae81a91c4ebb7b8c7d3dfbb8e12dcf50d38ed6d85dedc7a47",
+    "notebooks/resources/model_release.json": "8b8b8d72db860bf9c16bfeb607733f7a6b2d778386942a061afbc10528a74810"
+  }
+}
