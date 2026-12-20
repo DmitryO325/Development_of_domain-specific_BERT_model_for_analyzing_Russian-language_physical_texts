@@ -275,3 +275,6 @@ __marimo__/
 
 # Локальный генератор отчёта
 /scripts/build_nir_report.py
+
+# Архив тезисов для подачи на конференцию
+/output/latex/OberemokDO_ruPhysBERT.zip
