@@ -62,11 +62,10 @@ def load_articles(
             if previous.document != article.document or previous.card_response != article.card_response:
                 raise ManifestConflictError(f"Разные версии одной карточки требуют выбора: {path}")
 
-            if previous.pdf_response is not None and article.pdf_response is not None:
-                if previous.pdf_response != article.pdf_response:
+            if previous.pdf_response is not None:
+                if article.pdf_response is not None and previous.pdf_response != article.pdf_response:
                     raise ManifestConflictError(f"Разные PDF одной карточки требуют выбора: {path}")
 
-            if previous.pdf_response is not None:
                 continue
 
         articles[article.document.url] = article
