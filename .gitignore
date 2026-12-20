@@ -253,6 +253,8 @@ manifests/.registry.lock
 models/**
 checkpoints/**
 artifacts/experiments/**
+# Локальные проверки сборщиков, снимки состояния и исходные HTTP-ответы
+artifacts/maintenance/**
 runs/
 wandb/
 mlruns/
